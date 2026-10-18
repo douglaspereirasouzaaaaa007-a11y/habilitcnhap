@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "CNH Digital"
+version = "1.0.0"
+id = "artifacts/cnh-digital"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24097
+
+[services.development]
+run = "pnpm --filter @workspace/cnh-digital run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/cnh-digital", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/cnh-digital/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24097"
+BASE_PATH = "/"

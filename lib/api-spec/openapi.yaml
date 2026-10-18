@@ -1,0 +1,239 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+paths:
+  /fn/auto-process-cnh:
+    post:
+      operationId: manageCnh
+      summary: Criar CNH e gerenciar cursos e acesso pelo sistema externo
+      description: Sem action cria com PDF. update_courses substitui a lista; [] remove todos; omissão preserva. Renovar altera o acesso, não a validade legal do documento. Token administrativo somente no servidor integrador.
+      security:
+        - CnhApiToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CnhManagementInput"
+      responses:
+        "200":
+          description: Resultado da ação; sempre conferir success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CnhManagementResult"
+        "400":
+          description: Campos ou cursos inválidos
+        "401":
+          description: Token ausente ou inválido
+        "404":
+          description: CNH não encontrada
+        "409":
+          description: Cadastro conflitante
+        "422":
+          description: PDF inválido ou não processável
+  /fn/user-courses:
+    post:
+      operationId: refreshDriverCourses
+      summary: Atualizar cursos do próprio condutor com token de leitura emitido no login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DriverCoursesInput"
+      responses:
+        "200":
+          description: Cursos atuais; null mantém observações legadas, [] indica lista vazia explícita
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DriverCoursesResult"
+        "401":
+          description: Faça login novamente
+        "403":
+          description: Cadastro desativado ou expirado
+        "503":
+          description: Serviço temporariamente indisponível
+  /fn/user-change-password:
+    post:
+      operationId: changeUserPassword
+      summary: Change the current driver's password after verifying the current password
+      description: Updates only the identified account credentials. Existing licence documents and legacy login routes are preserved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeRequest"
+      responses:
+        "200":
+          description: Password changed without modifying documents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordChangeResult"
+        "400":
+          description: Invalid password or request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordChangeResult"
+        "401":
+          description: Invalid current password or unavailable account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordChangeResult"
+        "429":
+          description: Too many attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordChangeResult"
+        "503":
+          description: Temporary service failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordChangeResult"
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+components:
+  securitySchemes:
+    CnhApiToken:
+      type: apiKey
+      in: header
+      name: x-api-token
+  schemas:
+    SpecializedCourseInput:
+      type: object
+      required: [codigo]
+      properties:
+        codigo:
+          type: string
+          enum: [CETPP, MOPP, CETCP, CETVE, CETCI, CETE]
+        validade:
+          type: [string, "null"]
+          description: AAAA-MM-DD ou DD/MM/AAAA, data real do curso; pode omitir
+    CnhManagementInput:
+      type: object
+      required: [cpf]
+      additionalProperties: true
+      properties:
+        cpf:
+          type: string
+        action:
+          type: string
+          description: Omita para criar. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
+        nome:
+          type: string
+        pdf_base64:
+          type: string
+        duration_days:
+          type: number
+          multipleOf: 1
+        days:
+          type: number
+          multipleOf: 1
+        new_password:
+          type: string
+        cursos_especializados:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/SpecializedCourseInput"
+        updates:
+          type: object
+          additionalProperties: true
+          properties:
+            cursos_especializados:
+              type: array
+              maxItems: 5
+              items:
+                $ref: "#/components/schemas/SpecializedCourseInput"
+    CnhManagementResult:
+      type: object
+      additionalProperties: true
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        error:
+          type: string
+        message:
+          type: string
+        cursos_especializados:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/SpecializedCourseInput"
+    DriverCoursesInput:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+    DriverCoursesResult:
+      type: object
+      required: [success, cursos_especializados]
+      properties:
+        success:
+          type: boolean
+        cursos_especializados:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/SpecializedCourseInput"
+        quadro_observacoes_cnh:
+          type: [string, "null"]
+    PasswordChangeRequest:
+      type: object
+      required: [user_id, current_password, new_password]
+      properties:
+        user_id:
+          type: string
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 64
+    PasswordChangeResult:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        error:
+          type: string
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+

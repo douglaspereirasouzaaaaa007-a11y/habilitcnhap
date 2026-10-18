@@ -1,0 +1,7 @@
+# Ignora node_modules mas mantém android/ e dist/public/ no git
+node_modules/
+
+# Mantém o dist/public (assets web prontos para o Capacitor)
+!dist/
+!dist/public/
+!dist/public/**

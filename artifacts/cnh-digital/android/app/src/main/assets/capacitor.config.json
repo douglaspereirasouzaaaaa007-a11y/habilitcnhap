@@ -1,0 +1,15 @@
+{
+	"appId": "com.cnhdobrasil.app",
+	"appName": "CNH do Brasil",
+	"webDir": "dist/public",
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 0
+		}
+	}
+}

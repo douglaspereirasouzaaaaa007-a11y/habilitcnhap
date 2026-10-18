@@ -1,0 +1,1 @@
+Código atual do aplicativo, Android, servidor, bibliotecas, scripts e documentação. Não inclui histórico Git, credenciais, chave de assinatura, documentos, banco de usuários ou anexos da conversa. Não substitua o backend atual para atualizar o APK. Veja artifacts/cnh-digital/BUILD_APK.md e docs/api-cnh-cursos.md.

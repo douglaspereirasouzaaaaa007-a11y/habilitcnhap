@@ -1,0 +1,34 @@
+Atualize a integração existente com o aplicativo CNH usando a documentação docs/api-cnh-cursos.md anexa. Não recrie usuários nem altere a URL da API, o banco ou o armazenamento.
+
+1. Use POST https://condutor-cnhdigital.com/api/fn/auto-process-cnh. Guarde x-api-token somente no backend/segredos do sistema atual; nunca no frontend, APK, repositório, logs ou texto do prompt. Preserve os campos e respostas já usados pela integração.
+
+2. No formulário de criação de login/CNH, adicione um seletor múltiplo “Cursos especializados”, com:
+   - CETPP: Transporte de Produtos Perigosos (MOPP);
+   - CETCP: Transporte Coletivo de Passageiros;
+   - CETVE: Transporte de Veículos de Emergência;
+   - CETCI: Transporte de Carga Indivisível;
+   - CETE: Transporte Escolar.
+   Para cada curso selecionado, permita informar validade opcional própria. Envie cursos_especializados como array de {codigo, validade}, junto ao CPF, nome e PDF já enviados na criação, sem action. Use datas ISO AAAA-MM-DD no envio e DD/MM/AAAA na tela. Não deduza cursos a partir de EAR nem use a validade da CNH como validade de curso. Não invente comprovação ou datas.
+
+3. Em cada CNH existente, adicione “Gerenciar” com “Cursos especializados”. Carregue action=get_courses pelo CPF e preencha a seleção existente. Se a resposta for null, é cadastro legado: use somente códigos explícitos das observações conforme o catálogo ou peça confirmação ao responsável; não interprete null automaticamente como ausência de cursos.
+
+4. Salve com action=update_courses, cpf e cursos_especializados. É substituição da lista completa, não append: mantenha no payload todos os cursos que devem continuar. [] remove todos; null é inválido. Remover ou editar cursos não exige reenviar PDF, excluir conta ou mudar senha. Datas ausentes são null. Rejeite datas impossíveis, duplicatas e códigos desconhecidos. MOPP é alias de CETPP; não envie ambos.
+
+5. No menu “Gerenciar”, inclua:
+   - Consultar status: action=status;
+   - Desativar: action=deactivate;
+   - Reativar: action=activate;
+   - Renovar acesso: action=renew, days inteiro positivo escolhido pelo operador;
+   - Alterar senha: action=update_password, new_password;
+   - Editar dados: action=update_user, updates contendo somente os campos alterados.
+   Todos recebem cpf e o token apenas pelo backend. Ativar não renova a expiração. Renovar define agora + days e reativa, sem modificar validade legal da CNH ou cursos. Mostrar claramente as três validades separadas. Consultar status antes e depois; ações legadas podem retornar sucesso mesmo sem correspondência no banco.
+
+6. Não use action=delete para resolver conflitos, editar, renovar ou remover cursos. Se mantiver exclusão permanente, deixe separada, com confirmação explícita de perda do cadastro. Falha de API nunca deve disparar exclusão/recriação ou troca de senha.
+
+7. Exiba carregamento, bloqueie clique duplicado enquanto salva, trate HTTP e success=false, preserve o formulário em erro e atualize listagem/detalhe depois do sucesso. Criação não deve ser repetida automaticamente em timeout: consulte status antes para evitar duplicação.
+
+8. Teste somente com cadastros sintéticos: criar com e sem cursos; editar CNH antiga; todos os cinco códigos; remover um/todos; limpar validade; datas inválidas; EAR; falta de token; CPF inexistente; desativar/reativar/renovar; preservação de PDF, quatro imagens, login, senha e veículos ao editar somente cursos. Não teste exclusão ou senha em contas reais.
+
+9. Informe ao operador: para refletir a atualização automaticamente na tela Cursos Especializados, os usuários precisam da versão nova do aplicativo e de login que forneça courses_token. Não coloque o x-api-token administrativo no aplicativo do condutor.
+
+Entregue a integração funcional, não apenas botões visuais. Preserve todos os cadastros atuais.
