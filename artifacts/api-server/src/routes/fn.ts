@@ -68,7 +68,8 @@ import path from "node:path";
 import { pool } from "@workspace/db";
 import { logger } from "../lib/logger";
 import { cropPdfBase64, type CropTemplate } from "../lib/pdfCrop";
-import { constantEqual, fingerprint, issueAdminSession, readAdminSession, requireAdmin, rateClient, rateLimit, validatedPdf } from "../lib/security";
+import { fingerprint, issueAdminSession, readAdminSession, requireAdmin, rateClient, rateLimit, validatedPdf } from "../lib/security";
+import { authenticateApiKey, createApiKey, listApiKeys, revokeApiKey } from "../lib/api-keys";
 import { legacyImageActions, recoverLegacyImages } from "../lib/legacy-cnh";
 import { getAbuseCleanupStatus, runAbuseCleanup } from "../lib/abuse-cleanup";
 import { cleanupBackupFile } from "../lib/cleanup-backups";
@@ -497,12 +498,6 @@ router.post("/fn/user-login", async (req, res): Promise<void> => {
 
 // ── token validation ──────────────────────────────────────────────────────────
 
-function validateToken(token: string | undefined): boolean {
-  const expected = process.env.CNH_API_TOKEN;
-  if (!expected || !token) return false;
-  return constantEqual(token, expected);
-}
-
 // ── /fn/auto-process-cnh ─────────────────────────────────────────────────────
 
 router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
@@ -748,16 +743,16 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
     // API EXTERNA — validação do token obrigatória para todas as ações abaixo
     // ═══════════════════════════════════════════════════════════════════════
 
-    const apiToken = req.get("x-api-token");
-    if (!validateToken(apiToken)) {
+    const apiKeyId = await authenticateApiKey(req.get("x-api-key"));
+    if (!apiKeyId) {
       res.status(401).json({
         success: false,
-        error: "Token de API inválido. Envie o header 'x-api-token' correto.",
+        error: "API key inválida ou revogada. Envie uma chave ativa no header 'x-api-key'.",
       });
       return;
     }
-    res.locals.auditActor = "integration:CNH_API_TOKEN";
-    if (!await rateLimit(req, res, "integration-minute", fingerprint(apiToken!), 120, 60)) return;
+    res.locals.auditActor = `integration:${apiKeyId}`;
+    if (!await rateLimit(req, res, "integration-minute", apiKeyId, 120, 60)) return;
 
     // ── Busca auxiliar de CNH por CPF ──────────────────────────────────────
     async function findByCpf(cpfRaw: string) {
@@ -1774,8 +1769,32 @@ router.post("/fn/admin-api", requireAdmin, async (req, res): Promise<void> => {
         return;
       }
 
-      case "get_api_token": {
-        res.json({ success: true, token: process.env.CNH_API_TOKEN ?? "" });
+      case "list_api_keys": {
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ success: true, api_keys: await listApiKeys() });
+        return;
+      }
+      case "create_api_key": {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (!name || name.length > 80) {
+          res.status(400).json({ success: false, error: "Informe um nome de 1 a 80 caracteres." });
+          return;
+        }
+        res.setHeader("Cache-Control", "no-store");
+        res.status(201).json({ success: true, ...await createApiKey(name, admin_username) });
+        return;
+      }
+      case "revoke_api_key": {
+        if (typeof body.key_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.key_id)) {
+          res.status(400).json({ success: false, error: "Identificador da chave inválido." });
+          return;
+        }
+        const key = await revokeApiKey(body.key_id);
+        if (!key) {
+          res.status(404).json({ success: false, error: "Chave não encontrada." });
+          return;
+        }
+        res.json({ success: true, api_key: key });
         return;
       }
 

@@ -68,7 +68,7 @@ test("persistent limiter blocks excess and fails closed on database errors", asy
 test("audit records failure, IP and key fingerprint but excludes raw secrets and body", async () => {
   const entries: string[] = [];
   pool.query = (async (_sql: unknown, args: any) => { entries.push(args[1]); return { rows: [] }; }) as typeof pool.query;
-  const headers: Record<string, string> = { "x-api-token": "test-key-never-log", "x-forwarded-for": "203.0.113.8, 10.0.0.1", origin: "https://client.example" };
+  const headers: Record<string, string> = { "x-api-key": "test-key-never-log", "x-forwarded-for": "203.0.113.8, 10.0.0.1", origin: "https://client.example" };
   const req = {
     path: "/api/fn/auto-process-cnh", method: "POST", socket: { remoteAddress: "10.0.0.2" },
     get: (name: string) => headers[name],
@@ -89,7 +89,7 @@ test("audit records failure, IP and key fingerprint but excludes raw secrets and
     assert.equal(audit.peer_ip, "10.0.0.2");
     assert.equal(audit.status, 422);
     assert.equal(audit.outcome, "failed");
-    assert.equal(audit.key_id, `integration:${fingerprint(headers["x-api-token"])}`);
+    assert.equal(audit.key_id, `integration:${fingerprint(headers["x-api-key"])}`);
     for (const secret of ["test-key-never-log", "test-password-never-log", "never-log-document"]) assert.ok(!entries[0].includes(secret));
   } finally { pool.query = originalQuery; }
 });

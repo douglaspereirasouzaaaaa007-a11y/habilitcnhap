@@ -53,6 +53,25 @@ paths:
                     type: boolean
         "401":
           description: Sessão administrativa inválida
+        "201":
+          description: API key gerada. O campo key contém a chave completa somente nesta resposta; api_key contém metadados públicos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, key, api_key]
+                properties:
+                  success:
+                    type: boolean
+                  key:
+                    type: string
+                  api_key:
+                    type: object
+                    additionalProperties: true
+        "400":
+          description: Nome ou identificador da chave inválido
+        "404":
+          description: Chave não encontrada
         "413":
           description: Arquivo excede o tamanho permitido
         "422":
@@ -65,7 +84,7 @@ paths:
       summary: Criar CNH e gerenciar cursos e acesso pelo sistema externo
       description: Sem action cria com PDF. update_courses substitui a lista; [] remove todos; omissão preserva. Renovar altera o acesso, não a validade legal do documento. Token administrativo somente no servidor integrador.
       security:
-        - CnhApiToken: []
+        - CnhApiKey: []
       requestBody:
         required: true
         content:
@@ -169,10 +188,10 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   securitySchemes:
-    CnhApiToken:
+    CnhApiKey:
       type: apiKey
       in: header
-      name: x-api-token
+      name: x-api-key
   schemas:
     AdminInput:
       type: object
@@ -181,6 +200,14 @@ components:
       properties:
         action:
           type: string
+          description: "Gerenciamento de chaves pelo dono autenticado via x-admin-token: list_api_keys, create_api_key (name de 1 a 80 caracteres) e revoke_api_key (key_id UUID). create_api_key retorna key uma única vez e api_key com metadados; list_api_keys retorna api_keys sem segredo nem hash."
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        key_id:
+          type: string
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
         backup:
           type: object
           additionalProperties: true

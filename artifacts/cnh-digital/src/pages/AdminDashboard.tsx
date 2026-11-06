@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { SecurityLogs } from "@/components/SecurityLogs";
+import { ApiKeysManager } from "@/components/ApiKeysManager";
 import { AbuseCleanup } from "@/components/AbuseCleanup";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -147,9 +148,10 @@ const AdminDashboard = () => {
   const [savingSettings, setSavingSettings] = useState(false);
   const [repairingCrops, setRepairingCrops] = useState(false);
 
-  const adminCreds = {
-    admin_username: sessionStorage.getItem("admin_username") || "",
-  };
+  const adminUsername = sessionStorage.getItem("admin_username") || "";
+  const adminCreds = useMemo(() => ({
+    admin_username: adminUsername,
+  }), [adminUsername]);
 
   const isFirstSearchRender = useRef(true);
   const autoProcessingRef = useRef(false);
@@ -431,7 +433,7 @@ const AdminDashboard = () => {
       throw new Error(data?.error || error.message || "Erro de conexão");
     }
     if (!data?.success) throw new Error(data?.error || "Erro desconhecido");
-    if (data?.token && action !== "get_api_token") sessionStorage.setItem("admin_token", data.token);
+    if (data?.token) sessionStorage.setItem("admin_token", data.token);
     return data;
   }, [adminCreds]);
 
@@ -913,22 +915,10 @@ const AdminDashboard = () => {
   // ===== API INFO =====
   const _apiBase = typeof window !== "undefined" ? window.location.origin + "/api" : "/api";
   const apiUrl = `${_apiBase}/fn/auto-process-cnh`;
-  const [apiToken, setApiToken] = useState<string>("");
-
-  useEffect(() => {
-    if (activeTab !== "api" || apiToken) return;
-    (async () => {
-      try {
-        const res = await adminCall("get_api_token");
-        if (res?.token) setApiToken(res.token);
-      } catch (e) {
-        console.error("Falha ao buscar token API:", e);
-      }
-    })();
-  }, [activeTab, apiToken]);
+  const apiToken = "SUA_API_KEY";
 
   return (
-    <div className="min-h-screen bg-[hsl(220,30%,10%)]">
+    <div className="min-h-screen w-full min-w-0 overflow-x-clip bg-[hsl(220,30%,10%)]">
       <div className="relative">
         <header className="gov-header text-primary-foreground flex items-center justify-between px-4 py-4 sticky top-0 z-20">
           <div className="flex items-center gap-2">
@@ -1605,20 +1595,13 @@ const AdminDashboard = () => {
                 <p className="text-[10px] text-muted-foreground">Todos os requests são <strong>POST</strong> neste mesmo endpoint. O campo <code>action</code> define a operação.</p>
               </div>
 
-              <div className="border-2 border-amber-500/40 rounded-xl p-4 space-y-2 bg-amber-500/5">
-                <label className="text-xs text-amber-300 font-bold block">🔐 x-api-token — header obrigatório em TODOS os requests</label>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 bg-muted rounded-lg px-3 py-2.5 text-xs font-mono break-all select-all">{apiToken || "Carregando..."}</code>
-                  <button onClick={() => copyToClipboard(apiToken)} disabled={!apiToken} className="p-2 hover:bg-muted rounded-lg shrink-0 disabled:opacity-40"><Copy size={16} className="text-accent" /></button>
-                </div>
-                <p className="text-[10px] text-amber-200/80">⚠️ Sem este token no header, a API retorna <code>401 Token de API inválido</code>. Nunca exponha publicamente.</p>
-              </div>
+              <ApiKeysManager adminCall={adminCall} />
             </div>
 
             {/* ── Headers padrão ── */}
             <div className="border border-border rounded-xl p-4 space-y-2">
               <label className="text-xs text-muted-foreground font-semibold block">📋 Headers obrigatórios em todos os requests</label>
-              <pre className="bg-muted rounded-lg px-3 py-2.5 text-xs font-mono text-foreground/80 whitespace-pre-wrap">{`x-api-token: ${apiToken || "(seu token acima)"}
+              <pre className="bg-muted rounded-lg px-3 py-2.5 text-xs font-mono text-foreground/80 whitespace-pre-wrap">{`x-api-key: ${apiToken || "SUA_API_KEY"}
 Content-Type: application/json`}</pre>
             </div>
 
@@ -1699,7 +1682,7 @@ Content-Type: application/json`}</pre>
   "message":          "CNH criada com sucesso. Válida por 60 dias. Imagens recortadas automaticamente do PDF."
 }`}</pre>
               </div>
-              <button onClick={() => copyToClipboard(`POST ${apiUrl}\nx-api-token: ${apiToken}\nContent-Type: application/json\n\n{\n  "cpf": "000.000.000-00",\n  "nome": "NOME COMPLETO",\n  "pdf_base64": "JVBERi0...",\n  "sexo": "MASCULINO",\n  "categoria": "AB",\n  "uf_emissao": "SP",\n  "data_emissao": "01/01/2025",\n  "data_validade": "01/01/2030",\n  "duration_days": 60\n}`)}
+              <button onClick={() => copyToClipboard(`POST ${apiUrl}\nx-api-key: ${apiToken || "SUA_API_KEY"}\nContent-Type: application/json\n\n{\n  "cpf": "000.000.000-00",\n  "nome": "NOME COMPLETO",\n  "pdf_base64": "JVBERi0...",\n  "sexo": "MASCULINO",\n  "categoria": "AB",\n  "uf_emissao": "SP",\n  "data_emissao": "01/01/2025",\n  "data_validade": "01/01/2030",\n  "duration_days": 60\n}`)}
                 className="w-full flex items-center justify-center gap-2 bg-muted text-foreground px-4 py-2 rounded-lg font-semibold text-xs hover:bg-muted/70">
                 <Copy size={14} /> COPIAR EXEMPLO COMPLETO
               </button>
@@ -1762,7 +1745,7 @@ Content-Type: application/json
             {/* ── AÇÕES DE GERENCIAMENTO ── */}
             <div className="border border-border rounded-xl p-4 space-y-4">
               <h3 className="text-sm font-bold text-foreground">⚡ Ações de gerenciamento</h3>
-              <p className="text-[11px] text-muted-foreground">Todos os requests abaixo usam o mesmo endpoint e precisam do header <code>x-api-token</code>.</p>
+              <p className="text-[11px] text-muted-foreground">Todos os requests abaixo usam o mesmo endpoint e precisam do header <code>x-api-key</code> com uma chave ativa gerada neste painel.</p>
 
               {[
                 {
@@ -1848,7 +1831,7 @@ Content-Type: application/json
                       <pre className="bg-green-500/5 border border-green-500/20 rounded px-2 py-1.5 text-xs font-mono text-green-300/80 whitespace-pre-wrap">{item.res}</pre>
                     </div>
                   </div>
-                  <button onClick={() => copyToClipboard(`POST ${apiUrl}\nx-api-token: ${apiToken}\nContent-Type: application/json\n\n${item.req}`)}
+                  <button onClick={() => copyToClipboard(`POST ${apiUrl}\nx-api-key: ${apiToken || "SUA_API_KEY"}\nContent-Type: application/json\n\n${item.req}`)}
                     className="text-[10px] flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors">
                     <Copy size={10} /> Copiar request
                   </button>
@@ -1861,7 +1844,7 @@ Content-Type: application/json
               <h3 className="text-xs font-bold text-red-400">❌ Respostas de erro</h3>
               <div className="space-y-2">
                 {[
-                  { status: "401", desc: "Token inválido ou ausente", body: `{ "success": false, "error": "Token de API inválido. Envie o header 'x-api-token' correto." }` },
+                  { status: "401", desc: "API key inválida, ausente ou revogada", body: `{ "success": false, "error": "API key inválida ou revogada. Envie uma chave ativa no header 'x-api-key'." }` },
                   { status: "400", desc: "Campo obrigatório faltando", body: `{ "success": false, "error": "O campo 'cpf' é obrigatório." }` },
                   { status: "409", desc: "CPF já possui CNH ativa", body: `{ "success": false, "error": "O CPF 000.000.000-00 já possui uma CNH ativa. Use action 'delete' ou 'renew' antes de criar uma nova." }` },
                   { status: "404", desc: "CPF não encontrado (ações de gerenciamento)", body: `{ "success": false, "error": "CPF 000.000.000-00 não encontrado." }` },

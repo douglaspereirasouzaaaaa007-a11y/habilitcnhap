@@ -8,7 +8,15 @@
 import type { AdminInputBackup } from './adminInputBackup';
 
 export interface AdminInput {
+  /** Gerenciamento de chaves pelo dono autenticado via x-admin-token: list_api_keys, create_api_key (name de 1 a 80 caracteres) e revoke_api_key (key_id UUID). create_api_key retorna key uma única vez e api_key com metadados; list_api_keys retorna api_keys sem segredo nem hash. */
   action: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name?: string;
+  /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ */
+  key_id?: string;
   backup?: AdminInputBackup;
   [key: string]: unknown;
  }

@@ -16,8 +16,15 @@ export const ManageAdminHeader = zod.object({
   "x-admin-token": zod.string()
 })
 
+export const manageAdminBodyNameMax = 80;
+
+export const manageAdminBodyKeyIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+
 export const ManageAdminBody = zod.object({
-  "action": zod.string(),
+  "action": zod.string().describe('Gerenciamento de chaves pelo dono autenticado via x-admin-token: list_api_keys, create_api_key (name de 1 a 80 caracteres) e revoke_api_key (key_id UUID). create_api_key retorna key uma única vez e api_key com metadados; list_api_keys retorna api_keys sem segredo nem hash.'),
+  "name": zod.string().min(1).max(manageAdminBodyNameMax).optional(),
+  "key_id": zod.string().regex(manageAdminBodyKeyIdRegExp).optional(),
   "backup": zod.record(zod.string(), zod.unknown()).optional()
 })
 

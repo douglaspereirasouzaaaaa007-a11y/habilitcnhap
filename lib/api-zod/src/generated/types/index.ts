@@ -16,6 +16,8 @@ export * from './driverCoursesResult';
 export * from './healthStatus';
 export * from './manageAdmin200';
 export * from './manageAdmin200Backup';
+export * from './manageAdmin201';
+export * from './manageAdmin201ApiKey';
 export * from './passwordChangeRequest';
 export * from './passwordChangeResult';
 export * from './specializedCourseInput';

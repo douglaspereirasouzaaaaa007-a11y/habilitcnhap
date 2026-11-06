@@ -27,6 +27,7 @@ import type {
   DriverCoursesResult,
   HealthStatus,
   ManageAdmin200,
+  ManageAdmin201,
   PasswordChangeRequest,
   PasswordChangeResult
 } from './api.schemas';
@@ -70,9 +71,9 @@ export const getManageAdminUrl = () => {
  * export_backup retorna snapshot completo versão 4. import_backup valida tudo e restaura em transação única; CPFs ou logins existentes são preservados. Também aceita as ações administrativas legadas.
  * @summary Administração autenticada, exportação e restauração de backups
  */
-export const manageAdmin = async (adminInput: AdminInput, options?: Parameters<typeof customFetch>[1]): Promise<ManageAdmin200> => {
+export const manageAdmin = async (adminInput: AdminInput, options?: Parameters<typeof customFetch>[1]): Promise<ManageAdmin200 | ManageAdmin201> => {
 
-  return customFetch<ManageAdmin200>(getManageAdminUrl(),
+  return customFetch<ManageAdmin200 | ManageAdmin201>(getManageAdminUrl(),
   {
     ...options,
     method: 'POST',

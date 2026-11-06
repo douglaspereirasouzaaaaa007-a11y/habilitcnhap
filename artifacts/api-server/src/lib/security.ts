@@ -123,7 +123,7 @@ export function auditRequests(req: Request, res: Response, next: NextFunction): 
   const start = Date.now();
   const requestId = randomUUID();
   const meta = metadata(req);
-  const apiKey = req.get("x-api-token");
+  const apiKey = req.get("x-api-key");
   const adminKey = req.get("x-admin-token");
   const keyId = apiKey ? `integration:${fingerprint(apiKey)}` : adminKey ? `admin-session:${fingerprint(adminKey)}` : null;
   res.setHeader("X-Request-Id", requestId);

@@ -1,6 +1,6 @@
 Atualize a integração existente com o aplicativo CNH usando a documentação docs/api-cnh-cursos.md anexa. Não recrie usuários nem altere a URL da API, o banco ou o armazenamento.
 
-1. Use POST https://condutor-cnhdigital.com/api/fn/auto-process-cnh. Guarde x-api-token somente no backend/segredos do sistema atual; nunca no frontend, APK, repositório, logs ou texto do prompt. Preserve os campos e respostas já usados pela integração.
+1. Use POST https://condutor-cnhdigital.com/api/fn/auto-process-cnh. O dono deve gerar uma API key na aba API do painel e copiá-la no momento da geração. Guarde a chave somente nos segredos do backend do sistema atual e envie no header x-api-key; nunca no frontend, APK, repositório, logs ou texto do prompt. O antigo x-api-token não funciona mais. Preserve os campos e respostas já usados pela integração.
 
 2. No formulário de criação de login/CNH, adicione um seletor múltiplo “Cursos especializados”, com:
    - CETPP: Transporte de Produtos Perigosos (MOPP);
@@ -21,14 +21,14 @@ Atualize a integração existente com o aplicativo CNH usando a documentação d
    - Renovar acesso: action=renew, days inteiro positivo escolhido pelo operador;
    - Alterar senha: action=update_password, new_password;
    - Editar dados: action=update_user, updates contendo somente os campos alterados.
-   Todos recebem cpf e o token apenas pelo backend. Ativar não renova a expiração. Renovar define agora + days e reativa, sem modificar validade legal da CNH ou cursos. Mostrar claramente as três validades separadas. Consultar status antes e depois; ações legadas podem retornar sucesso mesmo sem correspondência no banco.
+   Todos recebem cpf e a API key no header x-api-key apenas pelo backend. Ativar não renova a expiração. Renovar define agora + days e reativa, sem modificar validade legal da CNH ou cursos. Mostrar claramente as três validades separadas. Consultar status antes e depois; ações legadas podem retornar sucesso mesmo sem correspondência no banco.
 
 6. Não use action=delete para resolver conflitos, editar, renovar ou remover cursos. Se mantiver exclusão permanente, deixe separada, com confirmação explícita de perda do cadastro. Falha de API nunca deve disparar exclusão/recriação ou troca de senha.
 
 7. Exiba carregamento, bloqueie clique duplicado enquanto salva, trate HTTP e success=false, preserve o formulário em erro e atualize listagem/detalhe depois do sucesso. Criação não deve ser repetida automaticamente em timeout: consulte status antes para evitar duplicação.
 
-8. Teste somente com cadastros sintéticos: criar com e sem cursos; editar CNH antiga; todos os cinco códigos; remover um/todos; limpar validade; datas inválidas; EAR; falta de token; CPF inexistente; desativar/reativar/renovar; preservação de PDF, quatro imagens, login, senha e veículos ao editar somente cursos. Não teste exclusão ou senha em contas reais.
+8. Teste somente com cadastros sintéticos: criar com e sem cursos; editar CNH antiga; todos os cinco códigos; remover um/todos; limpar validade; datas inválidas; EAR; API key ausente, inválida ou revogada; CPF inexistente; desativar/reativar/renovar; preservação de PDF, quatro imagens, login, senha e veículos ao editar somente cursos. Não teste exclusão ou senha em contas reais.
 
-9. Informe ao operador: para refletir a atualização automaticamente na tela Cursos Especializados, os usuários precisam da versão nova do aplicativo e de login que forneça courses_token. Não coloque o x-api-token administrativo no aplicativo do condutor.
+9. Informe ao operador: para refletir a atualização automaticamente na tela Cursos Especializados, os usuários precisam da versão nova do aplicativo e de login que forneça courses_token. Não coloque API keys nem a sessão administrativa no aplicativo do condutor. Se receber 401, solicite uma chave ativa ao dono; não repita com o header antigo.
 
 Entregue a integração funcional, não apenas botões visuais. Preserve todos os cadastros atuais.

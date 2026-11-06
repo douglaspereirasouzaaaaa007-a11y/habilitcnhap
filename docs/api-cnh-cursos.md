@@ -8,12 +8,22 @@ Headers:
 
 ```http
 Content-Type: application/json
-x-api-token: SEU_TOKEN_CONFIGURADO_NO_BACKEND
+x-api-key: SUA_API_KEY_GERADA_NO_PAINEL
 ```
 
-O token deve ficar somente no servidor integrador, em segredo de ambiente. Nunca incluir em APK, JavaScript do navegador, URL, prompt ou GitHub. O token real continua disponível ao dono na aba API. Confira sempre HTTP e `success`; algumas ações legadas retornam erro funcional com HTTP 200.
+A chave deve ficar somente no servidor integrador, em segredo de ambiente. Nunca incluir em APK, JavaScript do navegador, URL, prompt ou GitHub. Na aba API do painel do dono, informe o nome da integração e clique em **Gerar API key**. Copie a chave naquele momento: ela é exibida uma única vez, e o banco armazena somente seu hash. É possível listar os prefixos, consultar o último uso e revogar cada chave individualmente. Chaves revogadas deixam de funcionar imediatamente. O antigo header `x-api-token` e a configuração `CNH_API_TOKEN` não autenticam mais a integração. Confira sempre HTTP e `success`; algumas ações legadas retornam erro funcional com HTTP 200.
 
 ## Catálogo de cursos
+
+### Publicação da troca de autenticação
+
+Esta alteração foi aplicada e verificada na prévia, não no site publicado. Antes de trocar as credenciais do sistema integrador:
+
+1. Publique a nova versão pelo Replit. Para o PostgreSQL gerenciado do Replit, o fluxo de publicação compara o esquema de desenvolvimento com produção e aplica a nova tabela `integration_api_keys` antes da versão publicada entrar em operação. A tabela já está no esquema Drizzle e foi aplicada ao banco de desenvolvimento. Não use a opção de substituir dados de produção pelos dados da prévia.
+2. Após a publicação, entre no painel do dono do ambiente publicado, gere uma chave e configure-a no backend integrador com `x-api-key`. Chaves da prévia não são copiadas para produção. Coordene essa troca: chamadas com o header antigo deixarão de autenticar quando a nova versão entrar no ar.
+3. Verifique uma consulta de status e depois a revogação usando somente dados e chaves de teste.
+
+Não há migração de produção no startup nem no comando de build: o responsável pelo esquema do banco gerenciado é o fluxo de publicação. Caso a implantação use um banco externo ao Replit, interrompa a publicação e confirme o banco de destino e seu procedimento de migração com o dono antes de fazer qualquer alteração.
 
 | Código enviado | Curso |
 |---|---|

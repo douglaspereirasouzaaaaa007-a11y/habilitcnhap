@@ -16,6 +16,6 @@ export default function ApiCoursesGuide() {
     <p className="text-xs">Os cursos aparecem em Serviços para CNH → Cursos Especializados. A nova versão consulta alterações ao abrir essa tela, ao retornar ao app e a cada minuto enquanto aberta. Sessões anteriores precisam de novo login para habilitar essa consulta.</p>
     <h4 className="font-semibold">Gerenciamento do acesso</h4>
     <p className="text-xs"><code>deactivate</code> bloqueia o acesso sem excluir documentos; <code>activate</code> reativa, mas não altera uma expiração vencida; <code>renew</code> renova o acesso por dias e também reativa. Isso não muda a validade legal da CNH nem a validade dos cursos.</p>
-    <p className="text-xs font-semibold">Use x-api-token somente no backend do sistema integrador. Nunca coloque o token no APK, navegador, prompt ou repositório. Exclusão permanente é uma ação separada e não deve ser usada para editar ou renovar.</p>
+    <p className="text-xs font-semibold">Gere uma API key no painel do dono e use x-api-key somente no backend do sistema integrador. Nunca coloque a chave no APK, navegador, prompt ou repositório. Exclusão permanente é uma ação separada e não deve ser usada para editar ou renovar.</p>
   </section>;
 }

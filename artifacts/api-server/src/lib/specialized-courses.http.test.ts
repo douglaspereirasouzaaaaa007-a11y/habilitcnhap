@@ -4,16 +4,16 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import { pool } from "@workspace/db";
 import fnRouter from "../routes/fn";
+import { createApiKey } from "./api-keys";
 
 test("cursos: HTTP e SQL reais preservam documentos e credenciais, validam listas e atualizam a sessão", async () => {
   const client = await pool.connect();
   const originalQuery = pool.query;
-  const oldToken = process.env.CNH_API_TOKEN;
-  const token = "synthetic-api-course-test-only";
   let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
   try {
     await client.query("CREATE TEMP TABLE cnh_users (LIKE public.cnh_users INCLUDING DEFAULTS)");
     await client.query("CREATE TEMP TABLE security_rate_limits (key text, window_start timestamptz, count integer, PRIMARY KEY(key, window_start))");
+    await client.query("CREATE TEMP TABLE integration_api_keys (LIKE public.integration_api_keys INCLUDING ALL)");
     const id = randomUUID(), other = randomUUID();
     for (const [uid, cpf] of [[id, "000.000.001-01"], [other, "000.000.001-02"]]) {
       await client.query(`INSERT INTO pg_temp.cnh_users
@@ -24,7 +24,7 @@ test("cursos: HTTP e SQL reais preservam documentos e credenciais, validam lista
     }
     const before = (await client.query("SELECT * FROM pg_temp.cnh_users ORDER BY id")).rows;
     pool.query = client.query.bind(client) as typeof pool.query;
-    process.env.CNH_API_TOKEN = token;
+    const { key: token } = await createApiKey("Synthetic course integration", "test");
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => {
@@ -37,7 +37,7 @@ test("cursos: HTTP e SQL reais preservam documentos e credenciais, validam lista
     const port = (server.address() as { port: number }).port;
     const post = async (name: string, body: unknown, auth = true) => {
       const response = await fetch(`http://127.0.0.1:${port}/fn/${name}`, {
-        method: "POST", headers: { "Content-Type": "application/json", ...(auth ? { "x-api-token": token } : {}) }, body: JSON.stringify(body),
+        method: "POST", headers: { "Content-Type": "application/json", ...(auth ? { "x-api-key": token } : {}) }, body: JSON.stringify(body),
       });
       return { status: response.status, body: await response.json() as Record<string, any> };
     };
@@ -70,8 +70,6 @@ test("cursos: HTTP e SQL reais preservam documentos e credenciais, validam lista
     assert.equal((await post("user-courses", { token: courseToken }, false)).status, 403);
   } finally {
     pool.query = originalQuery;
-    if (oldToken === undefined) delete process.env.CNH_API_TOKEN;
-    else process.env.CNH_API_TOKEN = oldToken;
     if (server) await new Promise<void>((resolve, reject) => server!.close(err => err ? reject(err) : resolve()));
     client.release(true);
     await pool.end();
