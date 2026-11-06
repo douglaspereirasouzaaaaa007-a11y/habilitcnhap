@@ -5,6 +5,29 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface BackupCatalogEntry {
+  /** @pattern ^[a-fA-F0-9-]{36}$ */
+  id: string;
+  /** @pattern ^[a-f0-9]{32}$ */
+  revision: string;
+}
+
+/**
+ * @nullable
+ */
+export type BackupCatalogCropTemplate = {[key: string]: number} | null;
+
+export interface BackupCatalog {
+  success: boolean;
+  source_id: string;
+  entries: BackupCatalogEntry[];
+  /** @nullable */
+  next: string | null;
+  total: number;
+  /** @nullable */
+  crop_template: BackupCatalogCropTemplate;
+}
+
 /**
  * Bytes do arquivo gzip, enviados diretamente no corpo HTTP, sem JSON ou base64.
  */
@@ -121,6 +144,13 @@ export interface PasswordChangeResult {
 export interface HealthStatus {
   status: string;
 }
+
+export type GetBackupCatalogParams = {
+/**
+ * @pattern ^[a-fA-F0-9-]{36}$
+ */
+after?: string;
+};
 
 export type ManageAdmin200Backup = { [key: string]: unknown };
 

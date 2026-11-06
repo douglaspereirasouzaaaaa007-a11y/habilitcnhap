@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { Readable, Transform } from "node:stream";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { requireAdmin } from "../lib/security";
 import { BackupError } from "../lib/backups";
-import { exportBackupLines, importCompressedBackup, MAX_BACKUP_UPLOAD } from "../lib/backup-transfer";
+import { exportBackupLines, importCompressedBackup, backupCatalog } from "../lib/backup-transfer";
 
 const router: IRouter = Router();
 // Bound expensive transfers per process without retaining private archives.
@@ -30,13 +30,26 @@ router.use("/backups", requireAdmin, (_req, res, next) => {
   next();
 });
 
-router.get("/backups/export", async (req, res): Promise<void> => {
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+router.get("/backups/catalog", async (req, res): Promise<void> => {
+  const after = req.query.after;
+  if (after !== undefined && (typeof after !== "string" || !uuid.test(after))) {
+    res.status(400).json({ success: false, error: "Cursor de backup inválido." }); return;
+  }
+  res.json({ success: true, ...await backupCatalog(after as string | undefined) });
+});
+
+router.get(["/backups/export", "/backups/users/:id"], async (req, res): Promise<void> => {
+  const userId = req.params.id ? String(req.params.id) : undefined;
+  if (userId && !uuid.test(userId)) {
+    res.status(400).json({ success: false, error: "Identificador de cadastro inválido." }); return;
+  }
   res.locals.backupProcessing = true;
   res.setHeader("Content-Type", "application/gzip");
   res.setHeader("Content-Disposition", `attachment; filename="backup-cnh-${new Date().toISOString().slice(0, 10)}.cnh.gz"`);
   res.setHeader("X-Accel-Buffering", "no");
   async function* records() {
-    try { yield* exportBackupLines(); }
+    try { yield* exportBackupLines(userId ? { userId, onRevision: (revision) => res.setHeader("X-Backup-Revision", revision) } : undefined); }
     catch (error) {
       req.log.warn({ error_type: error instanceof BackupError ? "invalid-backup-data" : "export-failed" }, "Exportação não concluída");
       yield JSON.stringify({
@@ -58,24 +71,13 @@ router.get("/backups/export", async (req, res): Promise<void> => {
 
 // Mounted before express.json. Upload the compressed bytes, not base64/JSON.
 router.post("/backups/import", async (req, res): Promise<void> => {
-  const length = Number(req.get("content-length") ?? 0);
-  if (length > MAX_BACKUP_UPLOAD) {
-    res.status(413).json({ success: false, error: "O arquivo compactado excede 256 MB. Nenhuma alteração foi feita." });
-    return;
-  }
   res.locals.backupProcessing = true;
   let dir: string | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   try {
     dir = await mkdtemp(path.join(tmpdir(), "cnh-upload-"));
     const file = path.join(dir, "upload.gz");
-    let received = 0;
-    await pipeline(req, new Transform({
-      transform(chunk, _encoding, callback) {
-        received += chunk.length;
-        callback(received > MAX_BACKUP_UPLOAD ? new BackupError("O arquivo excede 256 MB.") : null, chunk);
-      },
-    }), createWriteStream(file, { mode: 0o600 }));
+    await pipeline(req, createWriteStream(file, { mode: 0o600 }));
     res.setHeader("Content-Type", "application/json");
     res.setHeader("X-Accel-Buffering", "no");
     // Whitespace is valid before JSON, and keeps slow validations from looking

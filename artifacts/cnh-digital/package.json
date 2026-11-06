@@ -82,6 +82,7 @@
     "@capacitor/core": "^8.6.0",
     "@capacitor/filesystem": "^8.1.2",
     "@capacitor/share": "^8.0.1",
+    "@noble/hashes": "1.8.0",
     "@supabase/supabase-js": "^2.111.0",
     "pdfjs-dist": "^6.1.200",
     "react-router-dom": "^7.18.1",

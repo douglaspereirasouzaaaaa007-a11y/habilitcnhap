@@ -38,6 +38,7 @@ test("backup HTTP: login, PIN, autorização, download e importação com o cont
     };
     assert.equal((await post("admin-api", { action: "export_backup" })).status, 401);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/backups/export`)).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/backups/catalog`)).status, 401);
     assert.equal((await post("admin-api", { action: "import_backup", backup: { users: [] } })).status, 401);
     const login = await post("admin-login", { username: "teste-http", password: "synthetic-password-for-tests" });
     assert.equal(login.data.success, true);
@@ -49,6 +50,9 @@ test("backup HTTP: login, PIN, autorização, download e importação com o cont
     });
     assert.equal(setup.data.success, true);
     const token = setup.data.token;
+    const catalog = await fetch(`http://127.0.0.1:${port}/api/backups/catalog`, { headers: { "x-admin-token": token } });
+    assert.deepEqual((await catalog.json() as any).entries, []);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/backups/catalog?after=invalid`, { headers: { "x-admin-token": token } })).status, 400);
     const downloaded = await fetch(`http://127.0.0.1:${port}/api/backups/export`, { headers: { "x-admin-token": token } });
     assert.equal(downloaded.status, 200);
     assert.equal(downloaded.headers.get("cache-control"), "no-store");

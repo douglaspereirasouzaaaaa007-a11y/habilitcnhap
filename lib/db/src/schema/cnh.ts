@@ -32,7 +32,9 @@ export const cnhUsers = pgTable("cnh_users", {
   bloqueios_ativos: jsonb("bloqueios_ativos").notNull().default(sql`'[]'::jsonb`),
   pid: jsonb("pid").notNull().default(sql`'[]'::jsonb`),
   habilitacao_estrangeira: jsonb("habilitacao_estrangeira").notNull().default(sql`'[]'::jsonb`),
-});
+}, () => [
+  index("cnh_users_cpf_digits_idx").on(sql`regexp_replace(cpf, '[^0-9]', '', 'g')`),
+]);
 
 export const adminUsers = pgTable("admin_users", {
   id: uuid("id").primaryKey().defaultRandom(),

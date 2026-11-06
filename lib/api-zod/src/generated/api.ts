@@ -9,7 +9,58 @@ import * as zod from 'zod';
 
 
 /**
- * Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Limites de restauração são 256 MB compactados, 2 GB expandidos e 100 MB por registro. Uma interrupção invalida o arquivo.
+ * Paginação por UUID, sem teto de cadastros. A versão opaca de cada cadastro muda em qualquer UPDATE no PostgreSQL, inclusive sem alteração de updated_at. Não é um checksum do documento.
+ * @summary Catálogo incremental paginado sem documentos
+ */
+export const getBackupCatalogQueryAfterRegExp = new RegExp('^[a-fA-F0-9-]{36}$');
+
+
+export const GetBackupCatalogQueryParams = zod.object({
+  "after": zod.coerce.string().regex(getBackupCatalogQueryAfterRegExp).optional()
+})
+
+export const GetBackupCatalogHeader = zod.object({
+  "x-admin-token": zod.string()
+})
+
+export const getBackupCatalogResponseEntriesItemIdRegExp = new RegExp('^[a-fA-F0-9-]{36}$');
+export const getBackupCatalogResponseEntriesItemRevisionRegExp = new RegExp('^[a-f0-9]{32}$');
+export const getBackupCatalogResponseTotalMultipleOf = 1;
+
+
+
+export const GetBackupCatalogResponse = zod.object({
+  "success": zod.boolean(),
+  "source_id": zod.string(),
+  "entries": zod.array(zod.object({
+  "id": zod.string().regex(getBackupCatalogResponseEntriesItemIdRegExp),
+  "revision": zod.string().regex(getBackupCatalogResponseEntriesItemRevisionRegExp)
+})),
+  "next": zod.string().nullable(),
+  "total": zod.number().multipleOf(getBackupCatalogResponseTotalMultipleOf),
+  "crop_template": zod.record(zod.string(), zod.number()).nullable()
+})
+
+
+/**
+ * @summary Arquivo independente de um cadastro para backup incremental
+ */
+export const downloadUserBackupPathIdRegExp = new RegExp('^[a-fA-F0-9-]{36}$');
+
+
+export const DownloadUserBackupParams = zod.object({
+  "id": zod.coerce.string().regex(downloadUserBackupPathIdRegExp)
+})
+
+export const DownloadUserBackupHeader = zod.object({
+  "x-admin-token": zod.string()
+})
+
+export const DownloadUserBackupResponse = zod.unknown()
+
+
+/**
+ * Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Sem teto programado de tamanho total ou quantidade de cadastros; exige recursos físicos disponíveis. Uma interrupção invalida o arquivo único. Para retomada e uso diário, utilizar catálogo e arquivos individuais.
  * @summary Baixar backup cadastral compactado e verificado
  */
 export const DownloadBackupArchiveHeader = zod.object({

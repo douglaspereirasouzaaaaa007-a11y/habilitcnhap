@@ -16,7 +16,8 @@ import CourseSelector, { type CourseSelection } from "@/components/CourseSelecto
 import { getSpecializedCourses } from "@/lib/driverDetails";
 import ApiCoursesGuide from "@/components/ApiCoursesGuide";
 import { buildEditUpdates } from "@/lib/adminEditUpdates";
-import { downloadBackup, uploadBackup } from "@/lib/backupTransfer";
+import { uploadBackup } from "@/lib/backupTransfer";
+import { backupToFolder, restoreFromFolder, saveSingleBackup } from "@/lib/backupFolder";
 
 interface CnhUser {
   id: string;
@@ -125,6 +126,7 @@ const AdminDashboard = () => {
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [backupProgress, setBackupProgress] = useState("");
+  const backupAbortRef = useRef<AbortController | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [serverSearch, setServerSearch] = useState(""); // valor debounced que vai ao servidor
   const [hasMore, setHasMore] = useState(false);
@@ -869,26 +871,46 @@ const AdminDashboard = () => {
   }, [markImagesInvalid]);
 
   // ===== EXPORT =====
-  const handleExport = async () => {
+  const handleExport = async (single = false) => {
     if (exporting || importing) return;
     setExporting(true);
     setBackupProgress("Iniciando exportação...");
+    const controller = new AbortController();
+    backupAbortRef.current = controller;
     try {
-      const { blob, count } = await downloadBackup(setBackupProgress);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `backup-cnh-completo-${new Date().toISOString().slice(0, 10)}.cnh.gz`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.success(`Backup verificado e exportado: ${count} cadastro(s).`);
+      if (single) {
+        const result = await saveSingleBackup(setBackupProgress, controller.signal);
+        toast.success(`Arquivo completo salvo e verificado: ${result.count} cadastro(s).`);
+      } else {
+        const result = await backupToFolder(setBackupProgress, controller.signal);
+        toast.success(`Pasta atualizada: ${result.downloaded} baixados; ${result.skipped} já salvos; ${result.total} no backup.`);
+      }
     } catch (err: any) {
-      toast.error("Erro ao exportar: " + err.message);
+      if (err.name === "AbortError") toast.info("Backup pausado. Os arquivos já concluídos foram preservados. Retome na mesma pasta.");
+      else toast.error("Backup não concluído. Retome na mesma pasta. " + err.message);
     } finally {
       setExporting(false);
       setBackupProgress("");
+      backupAbortRef.current = null;
+    }
+  };
+
+  const handleFolderImport = async () => {
+    if (exporting || importing) return;
+    if (!window.confirm("Restaurar a pasta? Os arquivos serão conferidos antes de iniciar. A restauração é feita por cadastro e pode ser retomada; cadastros existentes não serão sobrescritos. A matriz será restaurada ao final.")) return;
+    setImporting(true);
+    const controller = new AbortController();
+    backupAbortRef.current = controller;
+    try {
+      const result = await restoreFromFolder(setBackupProgress, controller.signal);
+      toast.success(`Pasta restaurada: ${result.imported} cadastros importados e ${result.skipped} existentes mantidos.`);
+      setLoadedImages({});
+      await Promise.all([fetchCropTemplate(), fetchUsers()]);
+    } catch (err: any) {
+      if (err.name === "AbortError") toast.info("Operação pausada. É possível retomar pela mesma pasta.");
+      else toast.error(err.message);
+    } finally {
+      setImporting(false); setBackupProgress(""); backupAbortRef.current = null;
     }
   };
 
@@ -903,7 +925,6 @@ const AdminDashboard = () => {
       if (file.name.toLowerCase().endsWith(".gz")) {
         result = await uploadBackup(file);
       } else {
-        if (file.size > 35 * 1024 * 1024) throw new Error("JSON antigo limitado a 35 MB. Para arquivos maiores, use o novo backup .cnh.gz.");
         let data;
         try { data = JSON.parse(await file.text()); }
         catch { throw new Error("O arquivo não contém um JSON válido. Nenhuma alteração foi feita."); }
@@ -1522,27 +1543,33 @@ const AdminDashboard = () => {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Backup compactado dos cadastros, documentos e matriz de recorte, com verificação de integridade.
+              Backup diário incremental na mesma pasta, sem teto de cadastros ou tamanho total definido pelo aplicativo.
               Não inclui contas administrativas, API keys, segredos do servidor ou registros de auditoria.
             </p>
 
             {backupProgress && <p role="status" aria-live="polite" className="text-xs text-primary">{backupProgress}</p>}
+            {(exporting || importing) && <button type="button" onClick={() => backupAbortRef.current?.abort()} className="text-sm underline">Pausar operação</button>}
             <div className="space-y-3">
               {/* Export */}
               <div className="border border-border rounded-xl p-4 space-y-3">
                 <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Download size={16} className="text-accent" /> Exportar Backup
+                  <Download size={16} className="text-accent" /> Backup diário em pasta
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Exporta todos os cadastros do banco, PDFs, imagens, senhas e a matriz salva.
-                  Cadastros antigos incompletos são preservados como estão, sem inventar documentos ausentes.
-                  O arquivo contém dados pessoais e credenciais: guarde-o em local seguro e não o compartilhe.
+                  Escolha a mesma pasta todos os dias. Cadastros já salvos e sem alterações são pulados;
+                  apenas os novos ou modificados são baixados. Se interromper, retome pela mesma pasta.
+                  Documentos são gravados diretamente no disco, sem acumular o backup inteiro na memória.
+                  Use Chrome ou Edge no computador e autorize o acesso à pasta.
                 </p>
-                <button onClick={handleExport} disabled={exporting || importing}
+                <button onClick={() => handleExport()} disabled={exporting || importing}
                   className="gov-btn w-full flex items-center justify-center gap-2">
                   {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-                  {exporting ? "EXPORTANDO..." : "EXPORTAR BACKUP"}
+                  {exporting ? "EXPORTANDO..." : "ATUALIZAR BACKUP NA PASTA"}
                 </button>
+                <button onClick={() => handleExport(true)} disabled={exporting || importing} className="w-full text-sm underline disabled:opacity-50">
+                  Exportar tudo em um único arquivo
+                </button>
+                <p className="text-xs text-muted-foreground">Mantenha a pasta inteira: manifesto-cnh.json, cadastros e histórico. Versões anteriores não são apagadas. O backup contém dados pessoais e senhas; mantenha-o privado. Espaço em disco, conexão e recursos do computador continuam necessários.</p>
               </div>
 
               {/* Import */}
@@ -1551,11 +1578,11 @@ const AdminDashboard = () => {
                   <Upload size={16} className="text-blue-400" /> Importar Backup
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Restaura cadastros completos e a matriz salva. Cadastros existentes não são sobrescritos.
-                  Arquivos incompletos ou alterados são rejeitados antes de salvar.
-                  Até 256 MB compactados / 2 GB descompactados; até 100 MB por cadastro.
-                  Backups JSON antigos continuam aceitos até 35 MB.
+                  Selecione a pasta completa para conferir os arquivos e restaurar cadastro por cadastro.
+                  Os existentes são mantidos. Uma interrupção permite retomar; os cadastros já restaurados
+                  não são duplicados. Arquivos únicos .cnh.gz e JSON legados também podem ser selecionados.
                 </p>
+                <button onClick={handleFolderImport} disabled={importing || exporting} className="gov-btn w-full disabled:opacity-50">RESTAURAR PASTA DE BACKUP</button>
                 <input
                   type="file"
                   accept=".json,.gz,application/gzip"
@@ -1570,7 +1597,7 @@ const AdminDashboard = () => {
                 <button onClick={() => importInputRef.current?.click()} disabled={importing || exporting}
                   className="w-full flex items-center justify-center gap-2 bg-blue-500/10 text-blue-400 px-4 py-3 rounded-lg font-semibold text-sm hover:bg-blue-500/20 transition-colors disabled:opacity-50">
                   {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                  {importing ? "IMPORTANDO..." : "IMPORTAR BACKUP"}
+                  {importing ? "IMPORTANDO..." : "IMPORTAR ARQUIVO ÚNICO"}
                 </button>
               </div>
             </div>

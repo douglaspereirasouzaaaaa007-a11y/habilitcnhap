@@ -49,6 +49,9 @@ test("backup: validação, snapshot completo, restauração transacional, duplic
     // Temporary tables shadow real tables; no user records are changed.
     await client.query("CREATE TEMP TABLE cnh_users (LIKE public.cnh_users INCLUDING ALL)");
     await client.query("CREATE TEMP TABLE cnh_crop_template (LIKE public.cnh_crop_template INCLUDING ALL)");
+    // LIKE does not clone triggers. Exercise the REAL database insertion rule,
+    // otherwise a nullable-document round trip can pass only in the test table.
+    await client.query("CREATE TRIGGER require_pdf_for_new_cnh BEFORE INSERT ON cnh_users FOR EACH ROW EXECUTE FUNCTION public.enforce_new_cnh_pdf()");
     pool.connect = (async () => ({ query: client.query.bind(client), release() {} })) as any;
 
     assert.throws(() => validateBackup({ users: "not-an-array" }));
@@ -120,7 +123,23 @@ test("backup: validação, snapshot completo, restauração transacional, duplic
     }] }, true).users[0];
     assert.equal(incomplete.pdf_base64, null);
     assert.equal(incomplete.cpf, null);
+    const triggerMode = async () => (await client.query(
+      "SELECT tgenabled FROM pg_trigger WHERE tgrelid='cnh_users'::regclass AND tgname='require_pdf_for_new_cnh'",
+    )).rows[0].tgenabled;
+    const rejectNormalIncomplete = () => client.query(
+      "INSERT INTO cnh_users(username,password_hash) VALUES ('normal-must-reject','not-a-real-password')",
+    );
+    await assert.rejects(rejectNormalIncomplete(), /Novo cadastro exige PDF/);
+    // A failure after pausing the guard must restore both data AND trigger mode.
+    await assert.rejects(restoreBackupRows([
+      incomplete, { ...incomplete, id: large.id, username: "legacy-id-conflict" },
+    ], null));
+    assert.equal((await client.query("SELECT id FROM cnh_users WHERE username=$1", [incomplete.username])).rowCount, 0);
+    assert.equal(await triggerMode(), "O");
+    await assert.rejects(rejectNormalIncomplete(), /Novo cadastro exige PDF/);
     await restoreBackupRows([incomplete], null);
+    assert.equal(await triggerMode(), "O");
+    await assert.rejects(rejectNormalIncomplete(), /Novo cadastro exige PDF/);
     const incompleteArchive: string[] = [];
     for await (const line of exportBackupLines()) incompleteArchive.push(line);
     await client.query("DELETE FROM cnh_users WHERE username=$1", [incomplete.username]);

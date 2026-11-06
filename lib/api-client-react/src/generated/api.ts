@@ -21,11 +21,13 @@ import type {
 
 import type {
   AdminInput,
+  BackupCatalog,
   BackupRestoreResult,
   CnhManagementInput,
   CnhManagementResult,
   DriverCoursesInput,
   DriverCoursesResult,
+  GetBackupCatalogParams,
   HealthStatus,
   ManageAdmin200,
   ManageAdmin201,
@@ -60,6 +62,168 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
+export const getGetBackupCatalogUrl = (params?: GetBackupCatalogParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/backups/catalog?${stringifiedParams}` : `/api/backups/catalog`
+}
+
+/**
+ * Paginação por UUID, sem teto de cadastros. A versão opaca de cada cadastro muda em qualquer UPDATE no PostgreSQL, inclusive sem alteração de updated_at. Não é um checksum do documento.
+ * @summary Catálogo incremental paginado sem documentos
+ */
+export const getBackupCatalog = async (params?: GetBackupCatalogParams, options?: Parameters<typeof customFetch>[1]): Promise<BackupCatalog> => {
+
+  return customFetch<BackupCatalog>(getGetBackupCatalogUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBackupCatalogQueryKey = (params?: GetBackupCatalogParams,) => {
+    return [
+    `/api/backups/catalog`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetBackupCatalogQueryOptions = <TData = Awaited<ReturnType<typeof getBackupCatalog>>, TError = ErrorType<void>>(params?: GetBackupCatalogParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBackupCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBackupCatalogQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBackupCatalog>>> = ({ signal }) => getBackupCatalog(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBackupCatalog>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBackupCatalogQueryResult = NonNullable<Awaited<ReturnType<typeof getBackupCatalog>>>
+export type GetBackupCatalogQueryError = ErrorType<void>
+
+
+/**
+ * @summary Catálogo incremental paginado sem documentos
+ */
+
+export function useGetBackupCatalog<TData = Awaited<ReturnType<typeof getBackupCatalog>>, TError = ErrorType<void>>(
+ params?: GetBackupCatalogParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBackupCatalog>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBackupCatalogQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDownloadUserBackupUrl = (id: string,) => {
+
+
+
+
+  return `/api/backups/users/${id}`
+}
+
+/**
+ * @summary Arquivo independente de um cadastro para backup incremental
+ */
+export const downloadUserBackup = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadUserBackupUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadUserBackupQueryKey = (id: string,) => {
+    return [
+    `/api/backups/users/${id}`
+    ] as const;
+    }
+
+
+export const getDownloadUserBackupQueryOptions = <TData = Awaited<ReturnType<typeof downloadUserBackup>>, TError = ErrorType<void>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadUserBackup>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadUserBackupQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadUserBackup>>> = ({ signal }) => downloadUserBackup(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadUserBackup>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadUserBackupQueryResult = NonNullable<Awaited<ReturnType<typeof downloadUserBackup>>>
+export type DownloadUserBackupQueryError = ErrorType<void>
+
+
+/**
+ * @summary Arquivo independente de um cadastro para backup incremental
+ */
+
+export function useDownloadUserBackup<TData = Awaited<ReturnType<typeof downloadUserBackup>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadUserBackup>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadUserBackupQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getDownloadBackupArchiveUrl = () => {
 
 
@@ -69,7 +233,7 @@ export const getDownloadBackupArchiveUrl = () => {
 }
 
 /**
- * Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Limites de restauração são 256 MB compactados, 2 GB expandidos e 100 MB por registro. Uma interrupção invalida o arquivo.
+ * Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Sem teto programado de tamanho total ou quantidade de cadastros; exige recursos físicos disponíveis. Uma interrupção invalida o arquivo único. Para retomada e uso diário, utilizar catálogo e arquivos individuais.
  * @summary Baixar backup cadastral compactado e verificado
  */
 export const downloadBackupArchive = async ( options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {

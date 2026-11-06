@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Readable, Transform } from "node:stream";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { pool } from "@workspace/db";
@@ -11,20 +11,7 @@ import { BackupError, imageFields, restoreBackupRows, validateBackup } from "./b
 import { cropPdfBase64 } from "./pdfCrop";
 import { logger } from "./logger";
 
-export const MAX_BACKUP_UPLOAD = 256 * 1024 * 1024;
-const MAX_EXPANDED = 2 * 1024 * 1024 * 1024;
-const MAX_RECORD = 100 * 1024 * 1024;
 type Row = Record<string, any>;
-
-function byteLimit(max: number) {
-  let bytes = 0;
-  return new Transform({
-    transform(chunk, _encoding, callback) {
-      bytes += chunk.length;
-      callback(bytes > max ? new BackupError("Backup excede o limite permitido. Nenhuma alteração foi salva.") : null, chunk);
-    },
-  });
-}
 
 // Bounded per-record decoding, including when a malformed file omits newlines.
 export async function* backupLines(source: AsyncIterable<Buffer>): AsyncGenerator<string> {
@@ -34,21 +21,17 @@ export async function* backupLines(source: AsyncIterable<Buffer>): AsyncGenerato
     for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
       const piece = chunk.subarray(start, end);
       size += piece.length;
-      if (size > MAX_RECORD) throw new BackupError("Um cadastro excede o limite de 100 MB.");
       yield Buffer.concat([...pending, piece], size).toString("utf8");
       pending = []; size = 0; start = end + 1;
     }
     const piece = chunk.subarray(start);
     if (piece.length) { pending.push(piece); size += piece.length; }
-    if (size > MAX_RECORD) throw new BackupError("Um cadastro excede o limite de 100 MB.");
   }
   if (size) throw new BackupError("Arquivo incompleto: término de registro ausente.");
 }
 
 function encodeLine(value: unknown): string {
-  const line = JSON.stringify(value) + "\n";
-  if (Buffer.byteLength(line) > MAX_RECORD) throw new BackupError("Um cadastro excede o limite de 100 MB.");
-  return line;
+  return JSON.stringify(value) + "\n";
 }
 
 // Never fetch arbitrary URLs from backup data (SSRF). Inline existing local
@@ -96,29 +79,41 @@ async function portableUser(input: Row, template: Row | null): Promise<Row> {
 
 // A database cursor + gzip + HTTP backpressure avoids SELECT * for all records
 // and avoids Express JSON.stringify creating a second multi-hundred-MB copy.
-export async function* exportBackupLines(): AsyncGenerator<string> {
+export async function* exportBackupLines(options?: { userId: string; onRevision?: (revision: string) => void }): AsyncGenerator<string> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const result = await client.query("SELECT * FROM cnh_crop_template WHERE is_active=true ORDER BY created_at DESC LIMIT 1");
     const template = validateBackup({ users: [], crop_template: result.rows[0] ?? null }).template;
+    let single: Row | undefined;
+    let revision: string | undefined;
+    if (options) {
+      const selected = await client.query(
+        `SELECT u.*, ${backupRevisionSql} AS backup_revision FROM cnh_users u WHERE id=$1`, [options.userId],
+      );
+      if (!selected.rows.length) throw new BackupError("Cadastro removido durante o backup. Execute novamente para atualizar a pasta.");
+      single = selected.rows[0];
+      revision = single!.backup_revision;
+      delete single!.backup_revision;
+      options.onRevision?.(revision!);
+    }
     const hash = createHash("sha256");
-    const header = encodeLine({ type: "header", format: "cnh-backup", version: 5, exported_at: new Date().toISOString(), crop_template: template });
-    let expandedBytes = Buffer.byteLength(header);
+    const header = encodeLine({
+      type: "header", format: "cnh-backup", version: 5, exported_at: new Date().toISOString(),
+      crop_template: options ? null : template, user_id: options?.userId, revision,
+    });
     hash.update(header);
     yield header;
-    await client.query("DECLARE backup_cursor NO SCROLL CURSOR FOR SELECT * FROM cnh_users ORDER BY created_at, id");
+    if (!options) await client.query("DECLARE backup_cursor NO SCROLL CURSOR FOR SELECT * FROM cnh_users ORDER BY created_at, id");
     let count = 0;
     while (true) {
-      const batch = await client.query("FETCH FORWARD 1 FROM backup_cursor");
+      const batch = options ? { rows: count === 0 ? [single!] : [] } : await client.query("FETCH FORWARD 1 FROM backup_cursor");
       if (!batch.rows.length) break;
       const line = encodeLine({ type: "user", user: await portableUser(batch.rows[0], template) });
-      expandedBytes += Buffer.byteLength(line);
-      if (expandedBytes > MAX_EXPANDED - 1024) throw new BackupError("Backup excede o limite de 2 GB descompactados.");
       hash.update(line); count++;
       yield line;
     }
-    await client.query("CLOSE backup_cursor");
+    if (!options) await client.query("CLOSE backup_cursor");
     await client.query("COMMIT");
     yield encodeLine({ type: "end", total_users: count, sha256: hash.digest("hex") });
   } catch (error) {
@@ -136,7 +131,7 @@ export async function importCompressedBackup(source: Readable) {
     // Only validated rows enter the private temporary staging file. No DB writes
     // happen until gzip CRC, count, checksum and every record have passed.
     await pipeline(
-      source, byteLimit(MAX_BACKUP_UPLOAD), createGunzip(), byteLimit(MAX_EXPANDED),
+      source, createGunzip(),
       async function* (input) {
         for await (const line of backupLines(input)) {
           let item: Row;
@@ -171,4 +166,30 @@ export async function importCompressedBackup(source: Readable) {
       logger.warn({ error_type: "backup-temp-cleanup" }, "Falha ao remover arquivo temporário de restauração");
     });
   }
+}
+
+// PostgreSQL tuple version changes on every UPDATE, even legacy writes that do
+// not maintain updated_at. No PDF/image columns are read for the daily catalog.
+export const backupRevisionSql = "md5(u.id::text || ':' || u.xmin::text || ':' || u.ctid::text || ':' || u.updated_at::text)";
+
+export async function backupCatalog(after?: string) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const source = await client.query("SELECT md5(id::text) AS source_id FROM admin_users ORDER BY created_at,id LIMIT 1");
+    const page = await client.query(
+      `SELECT u.id, ${backupRevisionSql} AS revision FROM cnh_users u
+       WHERE ($1::uuid IS NULL OR u.id > $1::uuid) ORDER BY u.id LIMIT 100`, [after ?? null],
+    );
+    const total = await client.query("SELECT count(*)::text AS total FROM cnh_users");
+    const matrix = await client.query("SELECT * FROM cnh_crop_template WHERE is_active=true ORDER BY created_at DESC LIMIT 1");
+    const template = validateBackup({ users: [], crop_template: matrix.rows[0] ?? null }).template;
+    await client.query("COMMIT");
+    return {
+      source_id: source.rows[0]?.source_id, total: Number(total.rows[0].total),
+      entries: page.rows, next: page.rows.length === 100 ? page.rows.at(-1).id : null,
+      crop_template: template,
+    };
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
 }

@@ -138,12 +138,26 @@ export async function restoreBackupRows(
     await client.query("BEGIN");
     // Serialize restoration and protect duplicate checks against concurrent writes.
     await client.query("LOCK TABLE cnh_users, cnh_crop_template IN SHARE ROW EXCLUSIVE MODE");
+    const guard = (await client.query(
+      "SELECT tgenabled FROM pg_trigger WHERE tgrelid='cnh_users'::regclass AND tgname='require_pdf_for_new_cnh' AND NOT tgisinternal",
+    )).rows[0]?.tgenabled;
+    let legacyGuardPaused = false;
     for await (const row of users) {
       const existing = await client.query(
         "SELECT id FROM cnh_users WHERE ($1 <> '' AND regexp_replace(cpf, '[^0-9]', '', 'g')=$1) OR username=$2",
         [(row.cpf ?? "").replace(/\D/g, ""), row.username],
       );
       if (existing.rowCount) { skipped++; continue; }
+      if (!legacyGuardPaused && (guard === "O" || guard === "A") &&
+        (!row.pdf_base64 || imageFields.some((field) => !row[field]))) {
+        // Restoring a validated legacy snapshot is not creating a new document.
+        // Pause ONLY this insertion guard, under a transaction-exclusive table
+        // lock. Other sessions cannot insert while it is paused. Restore its
+        // exact mode before commit; rollback restores it automatically on error.
+        // Constraints and all other triggers remain active. No fabricated PDFs.
+        await client.query("ALTER TABLE cnh_users DISABLE TRIGGER require_pdf_for_new_cnh");
+        legacyGuardPaused = true;
+      }
       const keys = Object.keys(row);
       const values = keys.map((key) => jsonFields.includes(key) && row[key] !== null ? JSON.stringify(row[key]) : row[key]);
       // Keys originate exclusively from the allowlist in validateBackup.
@@ -156,6 +170,11 @@ export async function restoreBackupRows(
       await client.query(`INSERT INTO cnh_users (${keys.map((k) => `"${k}"`).join(",")}) VALUES (${placeholders.join(",")})`, values);
       imported++;
     }
+    if (legacyGuardPaused) await client.query(
+      guard === "A"
+        ? "ALTER TABLE cnh_users ENABLE ALWAYS TRIGGER require_pdf_for_new_cnh"
+        : "ALTER TABLE cnh_users ENABLE TRIGGER require_pdf_for_new_cnh",
+    );
     if (template) {
       await client.query("UPDATE cnh_crop_template SET is_active=false WHERE is_active=true");
       await client.query(
