@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import { pool } from "@workspace/db";
 import fnRouter from "../routes/fn";
+import backupsRouter from "../routes/backups";
+import { gunzipSync } from "node:zlib";
 
 test("backup HTTP: login, PIN, autorização, download e importação com o contrato real", async () => {
   const client = await pool.connect();
@@ -19,8 +21,9 @@ test("backup HTTP: login, PIN, autorização, download e importação com o cont
     pool.query = client.query.bind(client) as any;
     pool.connect = (async () => ({ query: client.query.bind(client), release() {} })) as any;
     const app = express();
-    app.use(express.json());
     app.use((req, _res, next) => { (req as any).log = { error() {}, warn() {}, info() {} }; next(); });
+    app.use("/api", backupsRouter);
+    app.use(express.json());
     app.use("/api", fnRouter);
     server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server!.once("listening", resolve));
@@ -34,6 +37,7 @@ test("backup HTTP: login, PIN, autorização, download e importação com o cont
       return { status: response.status, data: await response.json() as any };
     };
     assert.equal((await post("admin-api", { action: "export_backup" })).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/backups/export`)).status, 401);
     assert.equal((await post("admin-api", { action: "import_backup", backup: { users: [] } })).status, 401);
     const login = await post("admin-login", { username: "teste-http", password: "synthetic-password-for-tests" });
     assert.equal(login.data.success, true);
@@ -45,6 +49,20 @@ test("backup HTTP: login, PIN, autorização, download e importação com o cont
     });
     assert.equal(setup.data.success, true);
     const token = setup.data.token;
+    const downloaded = await fetch(`http://127.0.0.1:${port}/api/backups/export`, { headers: { "x-admin-token": token } });
+    assert.equal(downloaded.status, 200);
+    assert.equal(downloaded.headers.get("cache-control"), "no-store");
+    assert.match(downloaded.headers.get("content-type")!, /application\/gzip/);
+    const archive = Buffer.from(await downloaded.arrayBuffer());
+    assert.match(gunzipSync(archive).toString(), /"total_users":0/);
+    const restoredArchive = await fetch(`http://127.0.0.1:${port}/api/backups/import`, {
+      method: "POST", headers: { "x-admin-token": token, "Content-Type": "application/octet-stream" }, body: archive,
+    });
+    assert.equal((await restoredArchive.json() as any).success, true);
+    const corruptArchive = await fetch(`http://127.0.0.1:${port}/api/backups/import`, {
+      method: "POST", headers: { "x-admin-token": token, "Content-Type": "application/octet-stream" }, body: archive.subarray(0, 12),
+    });
+    assert.equal((await corruptArchive.json() as any).success, false);
     const empty = await post("admin-api", { action: "export_backup" }, token);
     assert.equal(empty.status, 200);
     assert.equal(empty.data.backup.version, 4);

@@ -21,6 +21,7 @@ import type {
 
 import type {
   AdminInput,
+  BackupRestoreResult,
   CnhManagementInput,
   CnhManagementResult,
   DriverCoursesInput,
@@ -58,6 +59,156 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getDownloadBackupArchiveUrl = () => {
+
+
+
+
+  return `/api/backups/export`
+}
+
+/**
+ * Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Limites de restauração são 256 MB compactados, 2 GB expandidos e 100 MB por registro. Uma interrupção invalida o arquivo.
+ * @summary Baixar backup cadastral compactado e verificado
+ */
+export const downloadBackupArchive = async ( options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadBackupArchiveUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadBackupArchiveQueryKey = () => {
+    return [
+    `/api/backups/export`
+    ] as const;
+    }
+
+
+export const getDownloadBackupArchiveQueryOptions = <TData = Awaited<ReturnType<typeof downloadBackupArchive>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadBackupArchive>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadBackupArchiveQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadBackupArchive>>> = ({ signal }) => downloadBackupArchive({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadBackupArchive>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadBackupArchiveQueryResult = NonNullable<Awaited<ReturnType<typeof downloadBackupArchive>>>
+export type DownloadBackupArchiveQueryError = ErrorType<void>
+
+
+/**
+ * @summary Baixar backup cadastral compactado e verificado
+ */
+
+export function useDownloadBackupArchive<TData = Awaited<ReturnType<typeof downloadBackupArchive>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadBackupArchive>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadBackupArchiveQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRestoreBackupArchiveUrl = () => {
+
+
+
+
+  return `/api/backups/import`
+}
+
+/**
+ * Recebe bytes gzip sem envelope JSON. Valida todos os registros, CRC, contagem e SHA-256 antes de escrever no banco. Cadastros existentes por CPF ou login são mantidos. A matriz ativa é restaurada. A resposta pode conter espaços de manutenção de conexão antes do objeto JSON final; conferir success.
+ * @summary Restaurar backup compactado em transação única
+ */
+export const restoreBackupArchive = async (restoreBackupArchiveBody: Blob, options?: Parameters<typeof customFetch>[1]): Promise<BackupRestoreResult> => {
+
+  return customFetch<BackupRestoreResult>(getRestoreBackupArchiveUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', ...options?.headers },
+    body: restoreBackupArchiveBody
+  }
+);}
+
+
+
+
+
+export const getRestoreBackupArchiveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreBackupArchive>>, TError,{data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreBackupArchive>>, TError,{data: BodyType<Blob>}, TContext> => {
+
+const mutationKey = ['restoreBackupArchive'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreBackupArchive>>, {data: BodyType<Blob>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  restoreBackupArchive(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreBackupArchiveMutationResult = NonNullable<Awaited<ReturnType<typeof restoreBackupArchive>>>
+    export type RestoreBackupArchiveMutationBody = BodyType<Blob>
+    export type RestoreBackupArchiveMutationError = ErrorType<void>
+
+    /**
+ * @summary Restaurar backup compactado em transação única
+ */
+export const useRestoreBackupArchive = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreBackupArchive>>, TError,{data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restoreBackupArchive>>,
+        TError,
+        {data: BodyType<Blob>},
+        TContext
+      > => {
+      return useMutation(getRestoreBackupArchiveMutationOptions(options));
+    }
 
 export const getManageAdminUrl = () => {
 

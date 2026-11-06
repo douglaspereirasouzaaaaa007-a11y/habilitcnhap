@@ -5,6 +5,19 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+/**
+ * Bytes do arquivo gzip, enviados diretamente no corpo HTTP, sem JSON ou base64.
+ */
+export type BackupArchiveInput = string;
+
+export interface BackupRestoreResult {
+  success: boolean;
+  imported?: number;
+  skipped?: number;
+  template_restored?: boolean;
+  error?: string;
+}
+
 export type AdminInputBackup = { [key: string]: unknown };
 
 export interface AdminInput {

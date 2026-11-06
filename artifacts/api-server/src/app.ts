@@ -4,6 +4,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { auditRequests } from "./lib/security";
+import backupsRouter from "./routes/backups";
 
 const app: Express = express();
 
@@ -28,6 +29,7 @@ app.use(
 );
 app.use(auditRequests);
 app.use(cors());
+app.use("/api", backupsRouter);
 // Limite generoso para aceitar PDF + foto + assinatura em base64 no mesmo payload
 // (um PDF de CNH + imagens pode facilmente passar de 5MB em base64)
 app.use(express.json({ limit: "50mb" }));

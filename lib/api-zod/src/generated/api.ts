@@ -9,6 +9,40 @@ import * as zod from 'zod';
 
 
 /**
+ * Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Limites de restauração são 256 MB compactados, 2 GB expandidos e 100 MB por registro. Uma interrupção invalida o arquivo.
+ * @summary Baixar backup cadastral compactado e verificado
+ */
+export const DownloadBackupArchiveHeader = zod.object({
+  "x-admin-token": zod.string()
+})
+
+export const DownloadBackupArchiveResponse = zod.unknown()
+
+
+/**
+ * Recebe bytes gzip sem envelope JSON. Valida todos os registros, CRC, contagem e SHA-256 antes de escrever no banco. Cadastros existentes por CPF ou login são mantidos. A matriz ativa é restaurada. A resposta pode conter espaços de manutenção de conexão antes do objeto JSON final; conferir success.
+ * @summary Restaurar backup compactado em transação única
+ */
+export const RestoreBackupArchiveHeader = zod.object({
+  "x-admin-token": zod.string()
+})
+
+export const restoreBackupArchiveResponseImportedMultipleOf = 1;
+
+export const restoreBackupArchiveResponseSkippedMultipleOf = 1;
+
+
+
+export const RestoreBackupArchiveResponse = zod.object({
+  "success": zod.boolean(),
+  "imported": zod.number().multipleOf(restoreBackupArchiveResponseImportedMultipleOf).optional(),
+  "skipped": zod.number().multipleOf(restoreBackupArchiveResponseSkippedMultipleOf).optional(),
+  "template_restored": zod.boolean().optional(),
+  "error": zod.string().optional()
+})
+
+
+/**
  * export_backup retorna snapshot completo versão 4. import_backup valida tudo e restaura em transação única; CPFs ou logins existentes são preservados. Também aceita as ações administrativas legadas.
  * @summary Administração autenticada, exportação e restauração de backups
  */

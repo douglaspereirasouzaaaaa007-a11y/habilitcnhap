@@ -3,6 +3,7 @@
 // supabase.storage.from(bucket).* → /api/storage/:bucket/*
 
 import { API_BASE } from "@/lib/apiBase";
+import { responseJson } from "@/lib/responseJson";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type FnResult<T = any> = { data: T | null; error: Error | null };
@@ -25,10 +26,8 @@ async function invokeFn<T = any>(
         ...(options?.headers ?? {}) },
       body: JSON.stringify(options?.body ?? {}),
     });
-    const data = await resp.json();
-    if (!resp.ok) {
-      return { data: data as T, error: new Error(data?.error ?? resp.statusText) };
-    }
+    const data = await responseJson(resp, true);
+    if (!resp.ok) return { data: data as T, error: new Error(data?.error ?? resp.statusText) };
     return { data: data as T, error: null };
   } catch (err) {
     return { data: null, error: err as Error };

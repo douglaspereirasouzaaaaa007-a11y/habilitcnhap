@@ -1,2 +1,3 @@
 - [Compatibilidade do codegen](codegen-compatibility.md) — Orval pode gerar validadores Zod incompatíveis com o runtime; confira antes de adotar novos formatos.
 - [Entrega em produção](production-delivery.md) — O usuário exige que login, painel do dono e API keys funcionem no domínio publicado, não apenas na prévia.
+- [Integridade de backups](backup-expectations.md) — O usuário exige exportação e restauração completas; preservar também o estado dos cadastros legados.

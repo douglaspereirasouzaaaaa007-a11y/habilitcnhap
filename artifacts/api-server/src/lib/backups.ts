@@ -3,7 +3,7 @@ import { validatedPdf } from "./security";
 import { cropPdfBase64 } from "./pdfCrop";
 
 const jsonFields = ["cursos_especializados", "veiculos", "historico_emissoes", "bloqueios_ativos", "pid", "habilitacao_estrangeira"];
-const imageFields = ["image_front", "image_back", "image_detail", "image_qrcode"];
+export const imageFields = ["image_front", "image_back", "image_detail", "image_qrcode"];
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Row = Record<string, any>;
 
@@ -19,7 +19,7 @@ function dateValue(value: unknown, label: string): string | null {
   return new Date(value).toISOString();
 }
 
-export function validateBackup(value: unknown): { users: Row[]; template: Row | null } {
+export function validateBackup(value: unknown, snapshot = false): { users: Row[]; template: Row | null } {
   if (!record(value) || (!Array.isArray(value.users) && !record(value.crop_template))) {
     throw new BackupError("Arquivo inválido: informe usuários ou uma matriz de recorte.");
   }
@@ -27,6 +27,9 @@ export function validateBackup(value: unknown): { users: Row[]; template: Row | 
     throw new BackupError("Versão de backup não suportada.");
   }
   if (value.users !== undefined && !Array.isArray(value.users)) throw new BackupError("A lista de usuários é inválida.");
+  if (value.total_users !== undefined && value.total_users !== (value.users ?? []).length) {
+    throw new BackupError("Backup incompleto: a quantidade de cadastros não corresponde ao arquivo.");
+  }
   let template: Row | null = null;
   if (value.crop_template !== undefined && value.crop_template !== null) {
     if (!record(value.crop_template)) throw new BackupError("Matriz inválida.");
@@ -44,14 +47,14 @@ export function validateBackup(value: unknown): { users: Row[]; template: Row | 
     const label = `Cadastro ${index + 1}`;
     if (!record(u)) throw new BackupError(`${label}: registro inválido.`);
     const cpf = typeof u.cpf === "string" ? u.cpf.replace(/\D/g, "") : "";
-    if (cpf.length !== 11) throw new BackupError(`${label}: CPF deve conter 11 dígitos.`);
+    if (!snapshot && cpf.length !== 11) throw new BackupError(`${label}: CPF deve conter 11 dígitos.`);
     const row: Row = {};
     for (const field of driverTextFields) {
       if (u[field] === undefined) continue;
       if (u[field] !== null && typeof u[field] !== "string") throw new BackupError(`${label}: ${field} deve ser texto.`);
       row[field] = u[field];
     }
-    row.cpf = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
+    row.cpf = snapshot ? (u.cpf ?? null) : `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
     row.username = u.username ?? row.cpf;
     if (typeof row.username !== "string" || !row.username.trim()) throw new BackupError(`${label}: login inválido.`);
     row.nome ??= row.cpf;
@@ -83,7 +86,9 @@ export function validateBackup(value: unknown): { users: Row[]; template: Row | 
     row.is_active = u.is_active ?? true;
     if (u.status !== undefined && !["active", "expired", "deactivated"].includes(u.status)) throw new BackupError(`${label}: status inválido.`);
     row.status = u.status ?? "active";
-    try { row.pdf_base64 = validatedPdf(u.pdf_base64); }
+    // Version 5 faithfully preserves existing incomplete/legacy records too.
+    // It does not generate missing documents or silently drop these accounts.
+    try { row.pdf_base64 = snapshot ? (u.pdf_base64 ?? null) : validatedPdf(u.pdf_base64); }
     catch { throw new BackupError(`${label}: o backup precisa conter o PDF original válido.`); }
     return row;
   });
@@ -120,16 +125,23 @@ export async function importBackup(value: unknown): Promise<{ imported: number; 
       catch { throw new BackupError(`Cadastro ${i + 1}: não foi possível recuperar as imagens do PDF. Nada foi importado.`); }
     }
   }
+  return restoreBackupRows(backup.users, backup.template);
+}
+
+// Accept an on-disk iterator too: large backups must not accumulate in memory.
+export async function restoreBackupRows(
+  users: Iterable<Row> | AsyncIterable<Row>, template: Row | null,
+): Promise<{ imported: number; skipped: number; template_restored: boolean }> {
   const client = await pool.connect();
   let imported = 0, skipped = 0;
   try {
     await client.query("BEGIN");
     // Serialize restoration and protect duplicate checks against concurrent writes.
     await client.query("LOCK TABLE cnh_users, cnh_crop_template IN SHARE ROW EXCLUSIVE MODE");
-    for (const row of backup.users) {
+    for await (const row of users) {
       const existing = await client.query(
-        "SELECT id FROM cnh_users WHERE regexp_replace(cpf, '[^0-9]', '', 'g')=$1 OR username=$2",
-        [row.cpf.replace(/\D/g, ""), row.username],
+        "SELECT id FROM cnh_users WHERE ($1 <> '' AND regexp_replace(cpf, '[^0-9]', '', 'g')=$1) OR username=$2",
+        [(row.cpf ?? "").replace(/\D/g, ""), row.username],
       );
       if (existing.rowCount) { skipped++; continue; }
       const keys = Object.keys(row);
@@ -144,15 +156,15 @@ export async function importBackup(value: unknown): Promise<{ imported: number; 
       await client.query(`INSERT INTO cnh_users (${keys.map((k) => `"${k}"`).join(",")}) VALUES (${placeholders.join(",")})`, values);
       imported++;
     }
-    if (backup.template) {
+    if (template) {
       await client.query("UPDATE cnh_crop_template SET is_active=false WHERE is_active=true");
       await client.query(
         `INSERT INTO cnh_crop_template (name, ${cropFields.join(",")}) VALUES ('restaurado', ${cropFields.map((_, i) => `$${i + 1}`).join(",")})`,
-        cropFields.map((key) => backup.template![key]),
+        cropFields.map((key) => template[key]),
       );
     }
     await client.query("COMMIT");
-    return { imported, skipped, template_restored: !!backup.template };
+    return { imported, skipped, template_restored: !!template };
   } catch (error) {
     await client.query("ROLLBACK");
     if (error instanceof BackupError) throw error;

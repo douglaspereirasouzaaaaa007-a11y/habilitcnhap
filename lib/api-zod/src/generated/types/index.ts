@@ -8,6 +8,8 @@
 
 export * from './adminInput';
 export * from './adminInputBackup';
+export * from './backupArchiveInput';
+export * from './backupRestoreResult';
 export * from './cnhManagementInput';
 export * from './cnhManagementInputUpdates';
 export * from './cnhManagementResult';

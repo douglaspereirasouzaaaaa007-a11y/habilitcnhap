@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
-import { exportBackup, importBackup, validateBackup } from "./backups";
+import { exportBackup, importBackup, validateBackup, restoreBackupRows } from "./backups";
+import { exportBackupLines, importCompressedBackup } from "./backup-transfer";
+import { Readable } from "node:stream";
+import { gzipSync, gunzipSync } from "node:zlib";
 
 // Minimal, real PDF containing only "TESTE SEM VALOR", never a licence.
 function testPdf(): string {
@@ -51,6 +54,7 @@ test("backup: validação, snapshot completo, restauração transacional, duplic
     assert.throws(() => validateBackup({ users: "not-an-array" }));
     assert.throws(() => validateBackup({ users: [fixture(), { cpf: "invalido" }] }));
     assert.throws(() => validateBackup({ users: [], version: 100 }));
+    assert.throws(() => validateBackup({ users: [], total_users: 1 }));
     assert.throws(() => validateBackup({ crop_template: { ...template, front_w: -1 } }));
     const first = fixture();
     assert.deepEqual(await importBackup({ version: 3, users: [first], crop_template: template }),
@@ -62,6 +66,7 @@ test("backup: validação, snapshot completo, restauração transacional, duplic
     assert.deepEqual(backup.users[0].veiculos, first.veiculos);
     assert.deepEqual(backup.users[0].cursos_especializados, []);
     assert.equal(backup.users[0].uf_dominio, "SP");
+    assert.equal(backup.users[0].image_front, png);
     assert.match(backup.users[0].password_hash, /^\$2/);
     assert.deepEqual(await importBackup(backup), { imported: 0, skipped: 1, template_restored: true });
     await client.query("DELETE FROM cnh_users");
@@ -88,6 +93,54 @@ test("backup: validação, snapshot completo, restauração transacional, duplic
     await client.query("DELETE FROM cnh_users");
     await client.query("DELETE FROM cnh_crop_template");
     assert.deepEqual(await importBackup(await exportBackup()), { imported: 0, skipped: 0, template_restored: false });
+
+    // New transfer format: larger than the former 35 MB JSON limit, processed
+    // record-by-record. Only synthetic data; never touch real user documents.
+    const large = fixture();
+    large.nome = "TESTE BACKUP GRANDE";
+    const photo = "data:image/png;base64," + "A".repeat(36 * 1024 * 1024);
+    await importBackup({ users: [{ ...large, foto_condutor: photo }], crop_template: template });
+    const lines: string[] = [];
+    for await (const line of exportBackupLines()) lines.push(line);
+    const archive = gzipSync(lines.join(""));
+    const parsed = gunzipSync(archive).toString().trim().split("\n").map((line) => JSON.parse(line));
+    assert.equal(parsed[0].version, 5);
+    assert.equal(parsed.at(-1).total_users, 1);
+    assert.equal(parsed[1].user.image_front, png);
+    assert.equal(parsed[1].user.foto_condutor, photo);
+    await client.query("DELETE FROM cnh_users");
+    assert.deepEqual(await importCompressedBackup(Readable.from([archive])),
+      { imported: 1, skipped: 0, template_restored: true });
+    assert.equal((await exportBackup()).users[0].foto_condutor, photo);
+    assert.equal((await exportBackup()).users[0].password_hash, parsed[1].user.password_hash);
+    assert.equal((await importCompressedBackup(Readable.from([archive]))).skipped, 1);
+    const incomplete = validateBackup({ users: [{
+      ...fixture(), cpf: null, username: "legado-sem-documento", pdf_base64: null,
+      image_front: null, image_back: null, image_detail: null, image_qrcode: null,
+    }] }, true).users[0];
+    assert.equal(incomplete.pdf_base64, null);
+    assert.equal(incomplete.cpf, null);
+    await restoreBackupRows([incomplete], null);
+    const incompleteArchive: string[] = [];
+    for await (const line of exportBackupLines()) incompleteArchive.push(line);
+    await client.query("DELETE FROM cnh_users WHERE username=$1", [incomplete.username]);
+    const incompleteResult = await importCompressedBackup(Readable.from([gzipSync(incompleteArchive.join(""))]));
+    assert.equal(incompleteResult.imported, 1);
+    assert.equal(incompleteResult.skipped, 1);
+    const preserved = (await client.query("SELECT cpf,pdf_base64,image_front FROM cnh_users WHERE username=$1", [incomplete.username])).rows[0];
+    assert.deepEqual(preserved, { cpf: null, pdf_base64: null, image_front: null });
+    await client.query("DELETE FROM cnh_users WHERE username=$1", [incomplete.username]);
+
+    // CRC/truncation, semantic corruption and modified footer must not write.
+    for (const invalid of [
+      archive.subarray(0, archive.length - 12),
+      gzipSync(lines.slice(0, -1).join("")),
+      gzipSync(lines.join("").replace('"total_users":1', '"total_users":2')),
+      gzipSync(lines.join("").replace("TESTE BACKUP GRANDE", "TESTE BACKUP ALTERADO")),
+    ]) {
+      await assert.rejects(importCompressedBackup(Readable.from([invalid])));
+      assert.equal((await exportBackup()).total_users, 1);
+    }
   } finally {
     pool.connect = connect;
     client.release(true);

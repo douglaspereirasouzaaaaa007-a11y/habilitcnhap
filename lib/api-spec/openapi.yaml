@@ -11,6 +11,61 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /backups/export:
+    get:
+      operationId: downloadBackupArchive
+      summary: Baixar backup cadastral compactado e verificado
+      description: Fluxo gzip de registros JSONL versão 5. Inclui todos os cadastros, hashes de senha, PDFs, imagens, veículos e matriz ativa. Cabeçalho e registros são cobertos por SHA-256 no rodapé. Não inclui administradores, API keys, segredos ou auditoria. Limites de restauração são 256 MB compactados, 2 GB expandidos e 100 MB por registro. Uma interrupção invalida o arquivo.
+      parameters:
+        - in: header
+          name: x-admin-token
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Arquivo .cnh.gz; validar gzip e registro final antes de salvar.
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Sessão administrativa completa obrigatória
+        "409":
+          description: Outro backup está em andamento
+  /backups/import:
+    post:
+      operationId: restoreBackupArchive
+      summary: Restaurar backup compactado em transação única
+      description: Recebe bytes gzip sem envelope JSON. Valida todos os registros, CRC, contagem e SHA-256 antes de escrever no banco. Cadastros existentes por CPF ou login são mantidos. A matriz ativa é restaurada. A resposta pode conter espaços de manutenção de conexão antes do objeto JSON final; conferir success.
+      parameters:
+        - in: header
+          name: x-admin-token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              $ref: "#/components/schemas/BackupArchiveInput"
+      responses:
+        "200":
+          description: Resultado final; success false significa que nada foi salvo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupRestoreResult"
+        "401":
+          description: Sessão administrativa completa obrigatória
+        "409":
+          description: Outro backup está em andamento
+        "413":
+          description: Arquivo excede 256 MB compactados
+        "422":
+          description: Backup inválido
   /fn/admin-api:
     post:
       operationId: manageAdmin
@@ -193,6 +248,25 @@ components:
       in: header
       name: x-api-key
   schemas:
+    BackupArchiveInput:
+      type: string
+      description: Bytes do arquivo gzip, enviados diretamente no corpo HTTP, sem JSON ou base64.
+    BackupRestoreResult:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        imported:
+          type: number
+          multipleOf: 1
+        skipped:
+          type: number
+          multipleOf: 1
+        template_restored:
+          type: boolean
+        error:
+          type: string
     AdminInput:
       type: object
       required: [action]
