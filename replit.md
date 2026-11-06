@@ -1,15 +1,20 @@
-# [Project name]
+# CNH Digital
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Imported React/Vite app with an Express/PostgreSQL backend and Capacitor Android project.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm install --frozen-lockfile` — install the workspace dependencies.
+- Start `artifacts/cnh-digital: web` in Replit Workflows — frontend at `/`; the workflow supplies `PORT` and `BASE_PATH`.
+- Start `artifacts/api-server: API Server` in Replit Workflows — backend at `/api` on port 8080.
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required secrets: `DATABASE_URL` and `SESSION_SECRET` (at least 32 characters).
+- Setup blocker: the imported development database is empty and the repository contains no base SQL schema for `cnh_users` or `admin_users`. The API builds but cannot start until the original schema is supplied or a fresh development schema is explicitly requested. The Drizzle schema is empty, so `db push` does not create these tables.
+- The frontend landing page is available independently; login and data features require the backend. Existing accounts, documents, and uploads were not included in the import.
+- Do not point this copy at an existing production database without confirming the target: the imported API performs schema and data updates on startup.
+- Android builds retain their existing configuration; this setup does not replace the published backend or build an APK.
 
 ## Stack
 
