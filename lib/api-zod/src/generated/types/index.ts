@@ -6,12 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminInput';
+export * from './adminInputBackup';
 export * from './cnhManagementInput';
 export * from './cnhManagementInputUpdates';
 export * from './cnhManagementResult';
 export * from './driverCoursesInput';
 export * from './driverCoursesResult';
 export * from './healthStatus';
+export * from './manageAdmin200';
+export * from './manageAdmin200Backup';
 export * from './passwordChangeRequest';
 export * from './passwordChangeResult';
 export * from './specializedCourseInput';

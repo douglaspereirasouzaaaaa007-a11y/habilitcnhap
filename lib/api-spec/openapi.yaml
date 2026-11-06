@@ -11,6 +11,54 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /fn/admin-api:
+    post:
+      operationId: manageAdmin
+      summary: Administração autenticada, exportação e restauração de backups
+      description: export_backup retorna snapshot completo versão 4. import_backup valida tudo e restaura em transação única; CPFs ou logins existentes são preservados. Também aceita as ações administrativas legadas.
+      parameters:
+        - in: header
+          name: x-admin-token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminInput"
+      responses:
+        "200":
+          description: Conferir success; importação informa imported, skipped e template_restored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                additionalProperties: true
+                properties:
+                  success:
+                    type: boolean
+                  backup:
+                    type: object
+                    additionalProperties: true
+                  imported:
+                    type: number
+                    multipleOf: 1
+                  skipped:
+                    type: number
+                    multipleOf: 1
+                  template_restored:
+                    type: boolean
+        "401":
+          description: Sessão administrativa inválida
+        "413":
+          description: Arquivo excede o tamanho permitido
+        "422":
+          description: Backup inválido ou conflitante; nenhuma alteração foi salva
+        "429":
+          description: Limite de solicitações excedido
   /fn/auto-process-cnh:
     post:
       operationId: manageCnh
@@ -126,6 +174,16 @@ components:
       in: header
       name: x-api-token
   schemas:
+    AdminInput:
+      type: object
+      required: [action]
+      additionalProperties: true
+      properties:
+        action:
+          type: string
+        backup:
+          type: object
+          additionalProperties: true
     SpecializedCourseInput:
       type: object
       required: [codigo]

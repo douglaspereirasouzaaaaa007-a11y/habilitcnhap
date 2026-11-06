@@ -72,6 +72,7 @@ import { constantEqual, fingerprint, issueAdminSession, readAdminSession, requir
 import { legacyImageActions, recoverLegacyImages } from "../lib/legacy-cnh";
 import { getAbuseCleanupStatus, runAbuseCleanup } from "../lib/abuse-cleanup";
 import { cleanupBackupFile } from "../lib/cleanup-backups";
+import { BackupError, exportBackup, importBackup } from "../lib/backups";
 import { issueCourseToken, normalizeCourses, readCourseToken } from "../lib/specialized-courses";
 
 const router: IRouter = Router();
@@ -1534,6 +1535,25 @@ router.post("/fn/admin-api", requireAdmin, async (req, res): Promise<void> => {
         );
         if (!result.rows.length) { res.json({ success: false, error: "Usuário não encontrado" }); return; }
         res.json({ success: true, user: result.rows[0] });
+        return;
+      }
+
+      case "export_backup": {
+        res.json({ success: true, backup: await exportBackup() });
+        return;
+      }
+
+      case "import_backup": {
+        try {
+          const result = await importBackup(body.backup);
+          res.json({ success: true, ...result });
+        } catch (error) {
+          if (!(error instanceof BackupError)) req.log.error({ err: error }, "Falha na restauração");
+          res.status(error instanceof BackupError ? 422 : 500).json({
+            success: false,
+            error: error instanceof BackupError ? error.message : "Falha ao importar. Nenhuma alteração foi salva.",
+          });
+        }
         return;
       }
 

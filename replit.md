@@ -11,8 +11,12 @@ Imported React/Vite app with an Express/PostgreSQL backend and Capacitor Android
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - Required secrets: `DATABASE_URL` and `SESSION_SECRET` (at least 32 characters).
-- Setup blocker: the imported development database is empty and the repository contains no base SQL schema for `cnh_users` or `admin_users`. The API builds but cannot start until the original schema is supplied or a fresh development schema is explicitly requested. The Drizzle schema is empty, so `db push` does not create these tables.
-- The frontend landing page is available independently; login and data features require the backend. Existing accounts, documents, and uploads were not included in the import.
+- The user authorized a fresh development database. Its tables are defined in `lib/db/src/schema/cnh.ts`; `pnpm --filter @workspace/db run push` applies the development schema. PostgreSQL's `pgcrypto` extension is required for the existing password hashing.
+- On an empty database, set the secret `ADMIN_INITIAL_PASSWORD` (12–72 UTF-8 bytes) and restart the API to create username `admin`. The initial password never overwrites existing administrators. At first login, choose a 4–6 digit PIN. Admin login: `/admin-secreto-cnh-m3tr4lh4`.
+- Existing accounts, documents, and uploads were not included in the import. Restore them with an existing compatible JSON backup if available.
+- Backup actions are `export_backup` and `import_backup` on the authenticated admin API. Version 4 exports all driver fields, original PDFs, images, hashes, and the saved crop template. Admin passwords and integration secrets are deliberately not backed up.
+- Restore validates first and commits atomically, skips existing CPFs/logins without modifying them, preserves identifiers and credentials, and rejects incomplete records. Version 3 backups with original PDFs can regenerate missing images. The UI supports JSON files up to 35 MB and warns that backups contain sensitive data.
+- Verify with `scripts/node_modules/.bin/tsx --test artifacts/api-server/src/lib/backups*.test.ts`; these tests use isolated temporary tables and never modify real records.
 - Do not point this copy at an existing production database without confirming the target: the imported API performs schema and data updates on startup.
 - Android builds retain their existing configuration; this setup does not replace the published backend or build an APK.
 

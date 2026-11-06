@@ -9,6 +9,34 @@ import * as zod from 'zod';
 
 
 /**
+ * export_backup retorna snapshot completo versão 4. import_backup valida tudo e restaura em transação única; CPFs ou logins existentes são preservados. Também aceita as ações administrativas legadas.
+ * @summary Administração autenticada, exportação e restauração de backups
+ */
+export const ManageAdminHeader = zod.object({
+  "x-admin-token": zod.string()
+})
+
+export const ManageAdminBody = zod.object({
+  "action": zod.string(),
+  "backup": zod.record(zod.string(), zod.unknown()).optional()
+})
+
+export const manageAdminResponseImportedMultipleOf = 1;
+
+export const manageAdminResponseSkippedMultipleOf = 1;
+
+
+
+export const ManageAdminResponse = zod.object({
+  "success": zod.boolean(),
+  "backup": zod.record(zod.string(), zod.unknown()).optional(),
+  "imported": zod.number().multipleOf(manageAdminResponseImportedMultipleOf).optional(),
+  "skipped": zod.number().multipleOf(manageAdminResponseSkippedMultipleOf).optional(),
+  "template_restored": zod.boolean().optional()
+})
+
+
+/**
  * Sem action cria com PDF. update_courses substitui a lista; [] remove todos; omissão preserva. Renovar altera o acesso, não a validade legal do documento. Token administrativo somente no servidor integrador.
  * @summary Criar CNH e gerenciar cursos e acesso pelo sistema externo
  */

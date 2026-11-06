@@ -5,6 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type AdminInputBackup = { [key: string]: unknown };
+
+export interface AdminInput {
+  action: string;
+  backup?: AdminInputBackup;
+  [key: string]: unknown;
+ }
+
 export type SpecializedCourseInputCodigo = typeof SpecializedCourseInputCodigo[keyof typeof SpecializedCourseInputCodigo];
 
 
@@ -92,4 +100,15 @@ export interface PasswordChangeResult {
 export interface HealthStatus {
   status: string;
 }
+
+export type ManageAdmin200Backup = { [key: string]: unknown };
+
+export type ManageAdmin200 = {
+  success: boolean;
+  backup?: ManageAdmin200Backup;
+  imported?: number;
+  skipped?: number;
+  template_restored?: boolean;
+  [key: string]: unknown;
+ };
 

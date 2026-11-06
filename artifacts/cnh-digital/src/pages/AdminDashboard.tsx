@@ -121,6 +121,7 @@ const AdminDashboard = () => {
   const reprocessInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [serverSearch, setServerSearch] = useState(""); // valor debounced que vai ao servidor
   const [hasMore, setHasMore] = useState(false);
@@ -865,81 +866,26 @@ const AdminDashboard = () => {
 
   // ===== EXPORT =====
   const handleExport = async () => {
+    setExporting(true);
     try {
-      // Busca versão completa com imagens base64 para o backup
-      const fullData = await adminCall("list_full");
-      const fullUsers: any[] = fullData.users || [];
-
-      const backupData: Record<string, any> = {
-        version: 3,
-        exported_at: new Date().toISOString(),
-        app_settings: {
-          admin_username: adminCreds.admin_username,
-        },
-        crop_template: cropCoords,
-        users: fullUsers.map((u: any) => ({
-          // Identificação
-          id: u.id,
-          cpf: u.cpf,
-          username: u.username,
-          nome: u.nome,
-          plain_password: userPasswords[u.id] || u.plain_password || null,
-          // Dados da habilitação
-          sexo: u.sexo,
-          categoria: u.categoria,
-          uf_emissao: u.uf_emissao,
-          data_emissao: u.data_emissao,
-          data_validade: u.data_validade,
-          registro: u.registro,
-          data_nascimento: u.data_nascimento,
-          local_emissao: u.local_emissao,
-          filiacao_mae: u.filiacao_mae,
-          filiacao_pai: u.filiacao_pai,
-          nacionalidade: u.nacionalidade,
-          localidade_nascimento: u.localidade_nascimento,
-          tipo_documento: u.tipo_documento,
-          numero_documento: u.numero_documento,
-          orgao_expedidor: u.orgao_expedidor,
-          uf_expedidor: u.uf_expedidor,
-          numero_registro: u.numero_registro,
-          numero_formulario_renach: u.numero_formulario_renach,
-          numero_formulario_cnh: u.numero_formulario_cnh,
-          primeira_habilitacao: u.primeira_habilitacao,
-          municipio_expedidor: u.municipio_expedidor,
-          quadro_observacoes_cnh: u.quadro_observacoes_cnh,
-          cursos_especializados: u.cursos_especializados,
-          foto_condutor: u.foto_condutor,
-          numero_pgu: u.numero_pgu,
-          permissionario: u.permissionario,
-          // Controle de acesso
-          expires_at: u.expires_at,
-          is_active: u.is_active,
-          status: u.status,
-          webhook_url: u.webhook_url,
-          // Veículos e imagens (via list_full — inclui base64 para backup completo)
-          veiculos: u.veiculos,
-          image_front: u.image_front ?? null,
-          image_back: u.image_back ?? null,
-          image_detail: u.image_detail ?? null,
-          image_qrcode: u.image_qrcode ?? null,
-          pdf_base64: u.pdf_base64 ?? null,
-          created_at: u.created_at,
-        })),
-        total_users: users.length,
-        users_with_images: users.filter((u: any) => u.has_image_front && u.has_image_back && u.has_image_detail && u.has_image_qrcode).length,
-        users_pending: users.filter((u: any) => !u.has_image_front || !u.has_image_back || !u.has_image_detail || !u.has_image_qrcode).length,
-      };
+      const result = await adminCall("export_backup");
+      const backupData = result.backup;
+      if (!backupData || !Array.isArray(backupData.users)) throw new Error("O servidor retornou um backup inválido.");
 
       const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `backup-cnh-completo-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Backup completo exportado!");
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success(`Backup completo exportado: ${backupData.users.length} cadastro(s).`);
     } catch (err: any) {
       toast.error("Erro ao exportar: " + err.message);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -947,82 +893,16 @@ const AdminDashboard = () => {
   const handleImport = async (file: File) => {
     setImporting(true);
     try {
+      if (file.size > 35 * 1024 * 1024) throw new Error("O backup excede 35 MB. Nenhuma alteração foi feita.");
       const text = await file.text();
-      const data = JSON.parse(text);
-
-      if (!data.users && !data.crop_template) {
-        throw new Error("Arquivo de backup inválido — nenhum dado reconhecido.");
-      }
-
-      // Importa template de corte (opcional)
-      if (data.crop_template) {
-        await adminCall("save_crop_template", data.crop_template);
-        setCropCoords(data.crop_template);
-      }
-
-      // Importa usuários
-      let usersImported = 0;
-      let usersSkipped = 0;
-      if (data.users && Array.isArray(data.users)) {
-        for (const u of data.users) {
-          if (!u.cpf) continue;
-          try {
-            // Cria o usuário (falha silenciosamente se já existir)
-            const createData = await adminCall("create", {
-              cpf: u.cpf,
-              nome: u.nome || u.cpf,
-              senha: u.plain_password || undefined,
-              pdf_base64: u.pdf_base64,
-            });
-            const userId = createData.user_id;
-
-            // Atualiza TODOS os campos disponíveis no backup
-            const updates: Record<string, any> = {};
-            const allFields = [
-              "sexo","categoria","uf_emissao","data_emissao","data_validade",
-              "registro","data_nascimento","local_emissao","filiacao_mae","filiacao_pai",
-              "nacionalidade","localidade_nascimento","tipo_documento","numero_documento",
-              "orgao_expedidor","uf_expedidor","numero_registro","numero_formulario_renach",
-              "numero_formulario_cnh","primeira_habilitacao","municipio_expedidor",
-              "quadro_observacoes_cnh","cursos_especializados","foto_condutor","numero_pgu","permissionario",
-              "expires_at","is_active","status","webhook_url","veiculos",
-            ];
-            for (const f of allFields) {
-              if (u[f] !== undefined && u[f] !== null) updates[f] = u[f];
-            }
-
-            if (Object.keys(updates).length > 0) {
-              await adminCall("update_user", { user_id: userId, updates });
-            }
-
-            // Importa imagens se presentes
-            if (u.image_front && u.image_back && u.image_detail && u.image_qrcode) {
-              await adminCall("update_images", {
-                user_id: userId,
-                image_front: u.image_front,
-                image_back: u.image_back,
-                image_detail: u.image_detail,
-                image_qrcode: u.image_qrcode,
-              });
-            }
-
-            usersImported++;
-          } catch (err: any) {
-            console.warn(`Usuário ${u.cpf} ignorado: ${err.message}`);
-            usersSkipped++;
-          }
-        }
-      }
-
-      const msg = [
-        data.crop_template ? "Matriz restaurada." : null,
-        usersImported > 0 ? `${usersImported} usuário(s) importado(s).` : null,
-        usersSkipped > 0 ? `${usersSkipped} ignorado(s) (já existem).` : null,
-      ].filter(Boolean).join(" ");
-
-      toast.success("Backup importado! " + (msg || "Nenhuma alteração."));
-      await fetchCropTemplate();
-      await fetchUsers();
+      let data;
+      try { data = JSON.parse(text); }
+      catch { throw new Error("O arquivo não contém um JSON válido. Nenhuma alteração foi feita."); }
+      if (!window.confirm("Restaurar este backup? Cadastros existentes serão mantidos. A matriz de recorte será substituída se estiver no arquivo.")) return;
+      const result = await adminCall("import_backup", { backup: data });
+      toast.success(`${result.imported} cadastro(s) restaurado(s); ${result.skipped} já existente(s), mantido(s).${result.template_restored ? " Matriz restaurada." : ""}`);
+      setLoadedImages({});
+      await Promise.all([fetchCropTemplate(), fetchUsers()]);
     } catch (err: any) {
       toast.error("Erro ao importar: " + err.message);
     } finally {
@@ -1655,11 +1535,13 @@ const AdminDashboard = () => {
                   <Download size={16} className="text-accent" /> Exportar Backup
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Exporta a matriz de recorte atual e a lista de {users.length} usuário(s) cadastrado(s).
+                  Exporta todos os cadastros do banco, PDFs, imagens, senhas e a matriz salva.
+                  O arquivo contém dados pessoais e credenciais: guarde-o em local seguro e não o compartilhe.
                 </p>
-                <button onClick={handleExport}
+                <button onClick={handleExport} disabled={exporting || importing}
                   className="gov-btn w-full flex items-center justify-center gap-2">
-                  <Download size={16} /> EXPORTAR BACKUP
+                  {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                  {exporting ? "EXPORTANDO..." : "EXPORTAR BACKUP"}
                 </button>
               </div>
 
@@ -1669,8 +1551,8 @@ const AdminDashboard = () => {
                   <Upload size={16} className="text-blue-400" /> Importar Backup
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Restaura a matriz de recorte a partir de um arquivo de backup exportado anteriormente. 
-                  Os usuários existentes não são afetados.
+                  Restaura cadastros completos e a matriz salva. Cadastros existentes não são sobrescritos.
+                  Arquivos inválidos não alteram o banco. Limite de 35 MB por arquivo.
                 </p>
                 <input
                   type="file"
@@ -1683,7 +1565,7 @@ const AdminDashboard = () => {
                     e.target.value = "";
                   }}
                 />
-                <button onClick={() => importInputRef.current?.click()} disabled={importing}
+                <button onClick={() => importInputRef.current?.click()} disabled={importing || exporting}
                   className="w-full flex items-center justify-center gap-2 bg-blue-500/10 text-blue-400 px-4 py-3 rounded-lg font-semibold text-sm hover:bg-blue-500/20 transition-colors disabled:opacity-50">
                   {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
                   {importing ? "IMPORTANDO..." : "IMPORTAR BACKUP"}

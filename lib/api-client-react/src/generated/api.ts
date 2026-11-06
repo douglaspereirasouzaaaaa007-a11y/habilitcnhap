@@ -20,11 +20,13 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminInput,
   CnhManagementInput,
   CnhManagementResult,
   DriverCoursesInput,
   DriverCoursesResult,
   HealthStatus,
+  ManageAdmin200,
   PasswordChangeRequest,
   PasswordChangeResult
 } from './api.schemas';
@@ -55,6 +57,78 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getManageAdminUrl = () => {
+
+
+
+
+  return `/api/fn/admin-api`
+}
+
+/**
+ * export_backup retorna snapshot completo versão 4. import_backup valida tudo e restaura em transação única; CPFs ou logins existentes são preservados. Também aceita as ações administrativas legadas.
+ * @summary Administração autenticada, exportação e restauração de backups
+ */
+export const manageAdmin = async (adminInput: AdminInput, options?: Parameters<typeof customFetch>[1]): Promise<ManageAdmin200> => {
+
+  return customFetch<ManageAdmin200>(getManageAdminUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminInput)
+  }
+);}
+
+
+
+
+
+export const getManageAdminMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manageAdmin>>, TError,{data: BodyType<AdminInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof manageAdmin>>, TError,{data: BodyType<AdminInput>}, TContext> => {
+
+const mutationKey = ['manageAdmin'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof manageAdmin>>, {data: BodyType<AdminInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  manageAdmin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ManageAdminMutationResult = NonNullable<Awaited<ReturnType<typeof manageAdmin>>>
+    export type ManageAdminMutationBody = BodyType<AdminInput>
+    export type ManageAdminMutationError = ErrorType<void>
+
+    /**
+ * @summary Administração autenticada, exportação e restauração de backups
+ */
+export const useManageAdmin = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manageAdmin>>, TError,{data: BodyType<AdminInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof manageAdmin>>,
+        TError,
+        {data: BodyType<AdminInput>},
+        TContext
+      > => {
+      return useMutation(getManageAdminMutationOptions(options));
+    }
 
 export const getManageCnhUrl = () => {
 
