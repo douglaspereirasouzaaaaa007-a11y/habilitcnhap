@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { pool } from "@workspace/db";
 import { initializeSecurity } from "./lib/security";
 import { bootstrapAdmin } from "./lib/bootstrap-admin";
+import { applyAdminPasswordReset } from "./lib/admin-password-reset";
 
 const rawPort = process.env["PORT"];
 
@@ -63,6 +64,10 @@ async function runMigrations() {
   }
   await initializeSecurity();
   await bootstrapAdmin();
+  const resetStatus = await applyAdminPasswordReset();
+  if (resetStatus !== "disabled") {
+    logger.info({ status: resetStatus }, "Recuperação administrativa de uso único");
+  }
   logger.info("Migrations concluídas");
 
   // Migração de dados: normaliza sexo onde está nulo/vazio

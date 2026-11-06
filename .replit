@@ -21,3 +21,8 @@ timeoutMs = 20000
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.production]
+ADMIN_PASSWORD_RESET_ID = "d3bf6883-811f-402e-bf0d-db3fd08183a4"

@@ -40,6 +40,7 @@ export const adminUsers = pgTable("admin_users", {
   password_hash: text("password_hash").notNull(),
   pin_hash: text("pin_hash"),
   has_pin: boolean("has_pin").notNull().default(false),
+  password_reset_request_id: uuid("password_reset_request_id"),
   ...dates(),
 });
 
