@@ -1794,9 +1794,9 @@ Content-Type: application/json
 
               {[
                 {
-                  emoji: "📋", label: "Consultar CPF, login, foto e validade do acesso",
+                  emoji: "📋", label: "Consultar CPF, login, senha, foto e validade do acesso",
                   req: `{ "action": "consultar_cpf", "cpf": "00000000101" }`,
-                  res: `{\n  "success": true,\n  "exists": true,\n  "user_id": "uuid-do-cadastro",\n  "login": "000.000.001-01",\n  "nome": "NOME DO CONDUTOR",\n  "cpf": "000.000.001-01",\n  "foto_condutor": "data:image/jpeg;base64,...",\n  "categoria": "AB",\n  "created_at": "2026-11-01T12:00:00.000Z",\n  "expires_at": "2026-12-31T12:00:00.000Z",\n  "is_active": true,\n  "status": "active",\n  "login_disponivel": true,\n  "dias_restantes": 54\n}`,
+                  res: `{\n  "success": true,\n  "exists": true,\n  "user_id": "uuid-do-cadastro",\n  "login": "000.000.001-01",\n  "password": "SENHA_FICTICIA_DE_EXEMPLO",\n  "password_available": true,\n  "nome": "NOME DO CONDUTOR",\n  "cpf": "000.000.001-01",\n  "foto_condutor": "data:image/jpeg;base64,...",\n  "categoria": "AB",\n  "created_at": "2026-11-01T12:00:00.000Z",\n  "expires_at": "2026-12-31T12:00:00.000Z",\n  "is_active": true,\n  "status": "active",\n  "login_disponivel": true,\n  "dias_restantes": 54\n}`,
                 },
                 {
                   emoji: "📚", label: "Consultar cursos cadastrados",
@@ -1894,7 +1894,9 @@ Content-Type: application/json
               Quando não encontrado, retorna HTTP 200 com success: true e exists: false.
               Foto ausente retorna foto_condutor: null. expires_at é o vencimento do login, não da CNH;
               null significa sem vencimento definido. As datas usam ISO 8601 UTC.
-              A consulta não retorna senha, hash, PDF ou recortes do documento. Guarde a API key somente no servidor integrador.
+              A consulta retorna a senha existente em password. Se não houver senha recuperável, retorna password: null
+              e password_available: false, sem redefinir o acesso. Não retorna hash, PDF ou recortes.
+              Esta resposta contém credenciais: não a registre em logs públicos e guarde a API key somente no servidor integrador.
             </p>
             {/* ── Erros comuns ── */}
             <div className="border border-red-500/20 rounded-xl p-4 space-y-2 bg-red-500/5">

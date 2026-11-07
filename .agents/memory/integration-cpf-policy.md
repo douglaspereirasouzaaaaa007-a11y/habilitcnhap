@@ -14,3 +14,9 @@ A consulta de CPF é informativa: encontrar um login não deve reintroduzir um b
 **Why:** O usuário exige substituição automática mesmo quando o CPF já está cadastrado.
 
 **How to apply:** Documente a consulta separadamente da criação; ela não é uma etapa obrigatória nem uma autorização para exigir “revalidar”.
+
+A consulta autenticada por CPF deve retornar também a senha existente do login, conforme solicitado pelo usuário.
+
+**Why:** O usuário corrigiu explicitamente a resposta que excluía a senha.
+
+**How to apply:** Retorne a senha recuperável apenas para integração autenticada; nunca exponha o hash nem redefina o login como efeito da consulta. Se só houver hash, informe indisponibilidade, sem inventar credenciais.

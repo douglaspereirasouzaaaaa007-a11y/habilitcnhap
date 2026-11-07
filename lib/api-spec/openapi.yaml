@@ -379,7 +379,7 @@ components:
           type: string
         action:
           type: string
-          description: Omita ou use create para criar/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, created_at e expires_at do login. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
+          description: Omita ou use create para criar/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, senha recuperável, created_at e expires_at do login. Exige chave mantida no servidor integrador. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
         nome:
           type: string
         pdf_base64:
@@ -427,6 +427,12 @@ components:
           type: string
         login:
           type: string
+        password:
+          type: [string, "null"]
+          description: Senha existente do login, somente na consulta autenticada ou geração. Null se não existe senha recuperável; hashes não são revertidos nem retornados.
+        password_available:
+          type: boolean
+          description: Na consulta, true quando password contém a senha recuperável. Não altera nem redefine a senha.
         cpf:
           type: string
         nome:

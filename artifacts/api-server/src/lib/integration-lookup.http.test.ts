@@ -6,7 +6,7 @@ import router from "../routes/fn";
 import { createApiKey } from "./api-keys";
 import { integrationPhoto } from "./integration-cnh";
 
-test("authenticated CPF lookup returns only profile data and access dates without mutations", async () => {
+test("CPF lookup returns credentials only with active API key, without hashes or mutations", async () => {
   const client = await pool.connect();
   const originalQuery = pool.query;
   let server: ReturnType<ReturnType<typeof express>["listen"]> | undefined;
@@ -40,8 +40,12 @@ test("authenticated CPF lookup returns only profile data and access dates withou
       });
       return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as any };
     };
-    assert.equal((await post("00000000101", null)).status, 401);
-    assert.equal((await post("00000000101", "bad-key")).status, 401);
+    for (const token of [null, "bad-key"]) {
+      const denied = await post("00000000101", token);
+      assert.equal(denied.status, 401);
+      assert.equal(Object.hasOwn(denied.body, "password"), false);
+      assert.equal(JSON.stringify(denied.body).includes("plain-secret"), false);
+    }
     for (const invalid of [undefined, null, 101, {}, [], "123", ""]) assert.equal((await post(invalid)).status, 400);
     const snapshot = async () => (await client.query("SELECT row_to_json(u) AS value FROM cnh_users u ORDER BY id")).rows;
     const before = await snapshot();
@@ -51,18 +55,20 @@ test("authenticated CPF lookup returns only profile data and access dates withou
     assert.deepEqual(first.body, { success: true, exists: true, cpf: "000.000.001-01",
       user_id: before.find((r) => r.value.username === "legacy-active")!.value.id,
       login: "legacy-active", nome: "TESTE PERFIL", categoria: "AB",
+      password: "plain-secret", password_available: true,
       foto_condutor: `data:image/png;base64,${png}`,
       created_at: "2026-01-01T15:30:00.000Z", expires_at: "2030-01-01T15:30:00.000Z",
       is_active: true, status: "active", login_disponivel: true, dias_restantes: first.body.dias_restantes });
     assert.ok(first.body.dias_restantes > 0);
     assert.deepEqual((await post("000.000.001-01")).body, first.body);
-    for (const secret of ["password", "password_hash", "plain_password", "pdf_base64", "image_front", "hash-secret", "plain-secret", "pdf-secret", "crop-secret"]) {
+    for (const secret of ["password_hash", "plain_password", "pdf_base64", "image_front", "hash-secret", "pdf-secret", "crop-secret"]) {
       assert.equal(JSON.stringify(first.body).includes(secret), false);
     }
     const noExpiry = (await post("00000000102")).body;
     assert.equal(noExpiry.exists, true); assert.equal(noExpiry.login_disponivel, true);
     assert.equal(noExpiry.foto_condutor, null); assert.equal(noExpiry.categoria, null);
     assert.equal(noExpiry.expires_at, null); assert.equal(noExpiry.dias_restantes, null);
+    assert.equal(noExpiry.password, null); assert.equal(noExpiry.password_available, false);
     const absent = await post("00000000103");
     assert.equal(absent.status, 200);
     assert.deepEqual(absent.body, { success: true, exists: false, cpf: "000.000.001-03", login_disponivel: false });

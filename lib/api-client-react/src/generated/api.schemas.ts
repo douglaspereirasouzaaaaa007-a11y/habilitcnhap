@@ -86,7 +86,7 @@ export type CnhManagementInputUpdates = {
 
 export interface CnhManagementInput {
   cpf: string;
-  /** Omita ou use create para criar/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, created_at e expires_at do login. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
+  /** Omita ou use create para criar/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, senha recuperável, created_at e expires_at do login. Exige chave mantida no servidor integrador. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
   action?: string;
   nome?: string;
   pdf_base64?: string;
@@ -109,6 +109,13 @@ export interface CnhManagementResult {
   exists?: boolean;
   user_id?: string;
   login?: string;
+  /**
+     * Senha existente do login, somente na consulta autenticada ou geração. Null se não existe senha recuperável; hashes não são revertidos nem retornados.
+     * @nullable
+     */
+  password?: string | null;
+  /** Na consulta, true quando password contém a senha recuperável. Não altera nem redefine a senha. */
+  password_available?: boolean;
   cpf?: string;
   /** @nullable */
   nome?: string | null;

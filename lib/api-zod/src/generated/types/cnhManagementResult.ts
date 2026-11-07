@@ -17,6 +17,13 @@ export interface CnhManagementResult {
   exists?: boolean;
   user_id?: string;
   login?: string;
+  /**
+     * Senha existente do login, somente na consulta autenticada ou geração. Null se não existe senha recuperável; hashes não são revertidos nem retornados.
+     * @nullable
+     */
+  password?: string | null;
+  /** Na consulta, true quando password contém a senha recuperável. Não altera nem redefine a senha. */
+  password_available?: boolean;
   cpf?: string;
   /** @nullable */
   nome?: string | null;

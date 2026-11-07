@@ -144,7 +144,7 @@ export const manageCnhBodyUpdatesCursosEspecializadosMax = 5;
 
 export const ManageCnhBody = zod.object({
   "cpf": zod.string(),
-  "action": zod.string().optional().describe('Omita ou use create para criar\/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, created_at e expires_at do login. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.'),
+  "action": zod.string().optional().describe('Omita ou use create para criar\/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, senha recuperável, created_at e expires_at do login. Exige chave mantida no servidor integrador. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.'),
   "nome": zod.string().optional(),
   "pdf_base64": zod.string().optional(),
   "duration_days": zod.number().multipleOf(manageCnhBodyDurationDaysMultipleOf).optional(),
@@ -174,6 +174,8 @@ export const ManageCnhResponse = zod.object({
   "exists": zod.boolean().optional().describe('Em consultar_cpf, indica cadastro encontrado, mesmo expirado ou desativado.'),
   "user_id": zod.string().optional(),
   "login": zod.string().optional(),
+  "password": zod.string().nullish().describe('Senha existente do login, somente na consulta autenticada ou geração. Null se não existe senha recuperável; hashes não são revertidos nem retornados.'),
+  "password_available": zod.boolean().optional().describe('Na consulta, true quando password contém a senha recuperável. Não altera nem redefine a senha.'),
   "cpf": zod.string().optional(),
   "nome": zod.string().nullish(),
   "foto_condutor": zod.string().nullish().describe('Imagem data URI ou URL HTTP(S) da foto armazenada. Null quando não existe foto utilizável; não substitui pela imagem da CNH.'),

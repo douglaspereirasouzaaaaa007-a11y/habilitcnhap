@@ -20,13 +20,13 @@ export function integrationPhoto(value: unknown, origin: string): string | null 
   return mime ? `data:image/${mime};base64,${base64}` : null;
 }
 
-// One indexed lookup, no PDFs, document crops, histories, vehicles or passwords,
-// and no remote photo requests. The existing status action keeps its old shape.
+// Authenticated integration lookup: explicitly returns the recoverable login
+// password, never its hash or document bytes. No remote photo requests.
 export async function lookupIntegrationCpf(cpf: string, origin: string) {
   const digits = cpf.replace(/\D/g, "");
   const formatted = `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
   const result = await pool.query(
-    `SELECT id,username,nome,foto_condutor,categoria,created_at,expires_at,is_active,status
+    `SELECT id,username,plain_password,nome,foto_condutor,categoria,created_at,expires_at,is_active,status
      FROM cnh_users
      WHERE regexp_replace(cpf, '[^0-9]', '', 'g')=$1 OR username=ANY($2::text[])
      ORDER BY (is_active=true AND status='active' AND (expires_at IS NULL OR expires_at>now())) DESC,
@@ -39,8 +39,10 @@ export async function lookupIntegrationCpf(cpf: string, origin: string) {
   const expired = remaining !== null && remaining <= 0;
   const status = row.is_active === false || row.status === "deactivated" ? "deactivated"
     : expired ? "expired" : row.status;
+  const password = typeof row.plain_password === "string" && row.plain_password.length > 0 ? row.plain_password : null;
   return {
     success: true, exists: true, user_id: row.id, login: row.username,
+    password, password_available: password !== null,
     nome: row.nome ?? null, cpf: formatted, foto_condutor: integrationPhoto(row.foto_condutor, origin),
     categoria: row.categoria ?? null,
     created_at: row.created_at ? new Date(row.created_at).toISOString() : null,
