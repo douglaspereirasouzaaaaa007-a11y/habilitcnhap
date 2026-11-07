@@ -75,6 +75,7 @@ import { getAbuseCleanupStatus, runAbuseCleanup } from "../lib/abuse-cleanup";
 import { cleanupBackupFile } from "../lib/cleanup-backups";
 import { BackupError, exportBackup, importBackup } from "../lib/backups";
 import { issueCourseToken, normalizeCourses, readCourseToken } from "../lib/specialized-courses";
+import { upsertIntegrationCnh } from "../lib/integration-cnh";
 
 const router: IRouter = Router();
 
@@ -465,7 +466,8 @@ router.post("/fn/user-login", async (req, res): Promise<void> => {
         `SELECT ${USER_SELECT_COLS} FROM cnh_users
           WHERE (username = ANY(ARRAY[${ph}]) OR cpf = ANY(ARRAY[${ph}]))
             AND plain_password = ${pwParam}
-          ORDER BY created_at DESC LIMIT 1`,
+          ORDER BY (is_active=true AND status='active' AND (expires_at IS NULL OR expires_at>now())) DESC,
+                   updated_at DESC, created_at DESC LIMIT 1`,
         [...variants, password]
       );
     }
@@ -758,8 +760,10 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
     async function findByCpf(cpfRaw: string) {
       const cpfF = formatCpf(cpfRaw);
       const r = await pool.query(
-        "SELECT id, cpf, username, is_active, status, expires_at, veiculos, cursos_especializados, quadro_observacoes_cnh FROM cnh_users WHERE cpf = $1 ORDER BY created_at DESC LIMIT 1",
-        [cpfF]
+        `SELECT id, cpf, username, is_active, status, expires_at, veiculos, cursos_especializados, quadro_observacoes_cnh
+         FROM cnh_users WHERE regexp_replace(cpf, '[^0-9]', '', 'g')=$1 OR username=ANY($2::text[])
+         ORDER BY (is_active=true AND status='active') DESC, (username=$3) DESC, created_at DESC LIMIT 1`,
+        [cleanCpf(cpfRaw), [cpfF, cleanCpf(cpfRaw)], cpfF]
       );
       return { row: r.rows?.[0] ?? null, cpfFmt: cpfF };
     }
@@ -1204,58 +1208,6 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
       ? new Date(Date.now() + DEMO_DURATION_MS).toISOString()
       : new Date(Date.now() + days * 86400000).toISOString();
 
-    // CPF normal: bloqueia duplicata ativa — mas recupera se CNH está sem imagens e veio PDF
-    if (!isDemo) {
-      const existing = await pool.query(
-        `SELECT id, image_front FROM cnh_users
-         WHERE cpf = $1 AND is_active = true AND status = 'active'
-           AND (expires_at IS NULL OR expires_at > now())
-         LIMIT 1`,
-        [cpfFmt]
-      );
-      if ((existing.rows?.length ?? 0) > 0) {
-        const existingRow = existing.rows[0];
-        const hasImages = !!existingRow.image_front;
-
-        // Se CNH existe MAS não tem imagens E veio PDF → reprocessar automaticamente
-        if (!hasImages && pdf_base64_resolved) {
-          req.log.info({ cpf: cpfFmt }, "CNH já existe sem imagens — reprocessando automaticamente com PDF recebido");
-          try {
-            const tmplRow = await pool.query(
-              "SELECT front_x,front_y,front_w,front_h,back_x,back_y,back_w,back_h,detail_x,detail_y,detail_w,detail_h,qr_x,qr_y,qr_w,qr_h FROM cnh_crop_template WHERE is_active = true ORDER BY created_at DESC LIMIT 1"
-            );
-            const tmpl: Partial<CropTemplate> | null = tmplRow.rows[0] ?? null;
-            const cropped = await cropPdfBase64(String(pdf_base64_resolved), tmpl);
-             await pool.query(
-               "UPDATE cnh_users SET image_front=$1, image_back=$2, image_detail=$3, image_qrcode=$4, pdf_base64=$5, updated_at=now() WHERE id=$6",
-               [cropped.image_front, cropped.image_back, cropped.image_detail, cropped.image_qrcode, pdf_base64_resolved, existingRow.id]
-            );
-            req.log.info({ cpf: cpfFmt }, "✓ Imagens recuperadas automaticamente para CNH existente");
-            res.json({
-              success: true,
-              cpf: cpfFmt,
-              images_processed: true,
-              recovered: true,
-              message: "CNH já existia sem imagens — imagens geradas e salvas automaticamente.",
-            });
-          } catch (recoverErr) {
-            req.log.error({ err: recoverErr, cpf: cpfFmt }, "Falha ao recuperar imagens da CNH existente");
-            res.status(409).json({
-              success: false,
-              error: `O CPF ${cpfFmt} já possui uma CNH ativa mas o reprocessamento falhou: ${(recoverErr as Error).message}`,
-            });
-          }
-          return;
-        }
-
-        res.status(409).json({
-          success: false,
-          error: `O CPF ${cpfFmt} já possui uma CNH ativa. Use action "delete" ou "renew" antes de criar uma nova.`,
-        });
-        return;
-      }
-    }
-
     // ── PDF recebido da API externa: processa imediatamente server-side ──
     let imgFront: string | null = null;
     let imgBack: string | null = null;
@@ -1308,7 +1260,7 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
       return;
     }
 
-    const insertResult = await insertCnh(
+    const insertResult = await upsertIntegrationCnh(
       `INSERT INTO cnh_users (
         username, password_hash, plain_password, nome, cpf,
         sexo, categoria, uf_emissao, data_emissao, data_validade,
@@ -1331,7 +1283,32 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
         $25,$26,$27,$28,
         $29,$30,$31,$32,
         $33, true, 'active', $34::jsonb, $35, $36, $37::jsonb
-      ) RETURNING id`,
+      ) ON CONFLICT (username) DO UPDATE SET
+        password_hash=EXCLUDED.password_hash, plain_password=EXCLUDED.plain_password,
+        nome=EXCLUDED.nome, cpf=EXCLUDED.cpf, sexo=EXCLUDED.sexo,
+        categoria=EXCLUDED.categoria, uf_emissao=EXCLUDED.uf_emissao,
+        data_emissao=EXCLUDED.data_emissao, data_validade=EXCLUDED.data_validade,
+        registro=EXCLUDED.registro, data_nascimento=EXCLUDED.data_nascimento,
+        local_emissao=EXCLUDED.local_emissao, filiacao_mae=EXCLUDED.filiacao_mae,
+        filiacao_pai=EXCLUDED.filiacao_pai, nacionalidade=EXCLUDED.nacionalidade,
+        localidade_nascimento=EXCLUDED.localidade_nascimento,
+        tipo_documento=EXCLUDED.tipo_documento, numero_documento=EXCLUDED.numero_documento,
+        orgao_expedidor=EXCLUDED.orgao_expedidor, uf_expedidor=EXCLUDED.uf_expedidor,
+        numero_registro=EXCLUDED.numero_registro, numero_formulario_renach=EXCLUDED.numero_formulario_renach,
+        numero_formulario_cnh=EXCLUDED.numero_formulario_cnh,
+        primeira_habilitacao=EXCLUDED.primeira_habilitacao, municipio_expedidor=EXCLUDED.municipio_expedidor,
+        quadro_observacoes_cnh=EXCLUDED.quadro_observacoes_cnh,
+        foto_condutor=EXCLUDED.foto_condutor, numero_pgu=EXCLUDED.numero_pgu,
+        permissionario=EXCLUDED.permissionario, image_front=EXCLUDED.image_front,
+        image_back=EXCLUDED.image_back, image_detail=EXCLUDED.image_detail,
+        image_qrcode=EXCLUDED.image_qrcode, pdf_base64=EXCLUDED.pdf_base64,
+        expires_at=EXCLUDED.expires_at, is_active=true, status='active',
+        veiculos=CASE WHEN $38::boolean THEN EXCLUDED.veiculos ELSE cnh_users.veiculos END,
+        cursos_especializados=CASE WHEN $39::boolean THEN EXCLUDED.cursos_especializados ELSE cnh_users.cursos_especializados END,
+        webhook_url=EXCLUDED.webhook_url,
+        created_at=CASE WHEN $40::boolean THEN now() ELSE cnh_users.created_at END,
+        updated_at=now()
+      RETURNING id`,
       [
         cpfFmt, password, nome,
         normalizeSexo(sexo, nome) || null, categoria ?? null, uf_emissao ?? null, data_emissao ?? null, data_validade ?? null,
@@ -1353,6 +1330,7 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
         webhook_url ?? null,
         pdf_b64_clean,
         body.cursos_especializados === undefined ? null : JSON.stringify(body.cursos_especializados),
+        veiculos !== undefined, body.cursos_especializados !== undefined, isDemo,
       ], cpfFmt
     );
 
@@ -1367,10 +1345,11 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
       is_demo: isDemo,
       expires_at: expiresAt,
       images_processed: imagesProcessed,
+      replaced: insertResult.replaced,
       ...(isDemo ? { expires_in_minutes: 30 } : { expires_in_days: days }),
       message: isDemo
         ? "CNH de exemplo criada com sucesso. Válida por 30 minutos."
-        : `CNH criada com sucesso. Válida por ${days} dias.${imagesProcessed ? " Imagens recortadas automaticamente do PDF." : ""}`,
+        : `CNH ${insertResult.replaced ? "substituída" : "criada"} com sucesso. Válida por ${days} dias.${imagesProcessed ? " Imagens recortadas automaticamente do PDF." : ""}`,
     });
   } catch (err: unknown) {
     if (res.headersSent) return;

@@ -11,6 +11,8 @@ export interface CnhManagementResult {
   success: boolean;
   error?: string;
   message?: string;
+  /** Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID. */
+  replaced?: boolean;
   /** @nullable */
   cursos_especializados?: SpecializedCourseInput[] | null;
   [key: string]: unknown;

@@ -455,7 +455,7 @@ export const getManageCnhUrl = () => {
 }
 
 /**
- * Sem action cria com PDF. update_courses substitui a lista; [] remove todos; omissão preserva. Renovar altera o acesso, não a validade legal do documento. Token administrativo somente no servidor integrador.
+ * Sem action ou com create, cria ou substitui automaticamente pelo CPF normalizado, inclusive cadastro ativo, expirado, desativado ou legado. Não exige delete, renew ou revalidar antes. Reutiliza o ID, atualiza dados/documento/senha/acesso e retorna as credenciais. Duplicatas antigas do CPF são desativadas, sem apagar histórico. Falha no PDF não altera o cadastro anterior. Veículos e cursos omitidos são preservados; listas vazias explícitas removem seus itens. Acesso exige x-api-key válido; validade legal do documento não é renovada automaticamente.
  * @summary Criar CNH e gerenciar cursos e acesso pelo sistema externo
  */
 export const manageCnh = async (cnhManagementInput: CnhManagementInput, options?: Parameters<typeof customFetch>[1]): Promise<CnhManagementResult> => {

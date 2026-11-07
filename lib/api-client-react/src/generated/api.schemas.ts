@@ -86,7 +86,7 @@ export type CnhManagementInputUpdates = {
 
 export interface CnhManagementInput {
   cpf: string;
-  /** Omita para criar. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
+  /** Omita ou use create para criar/substituir pelo CPF. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
   action?: string;
   nome?: string;
   pdf_base64?: string;
@@ -103,6 +103,8 @@ export interface CnhManagementResult {
   success: boolean;
   error?: string;
   message?: string;
+  /** Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID. */
+  replaced?: boolean;
   /** @nullable */
   cursos_especializados?: SpecializedCourseInput[] | null;
   [key: string]: unknown;

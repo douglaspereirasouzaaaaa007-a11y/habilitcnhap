@@ -10,7 +10,7 @@ import type { SpecializedCourseInput } from './specializedCourseInput';
 
 export interface CnhManagementInput {
   cpf: string;
-  /** Omita para criar. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
+  /** Omita ou use create para criar/substituir pelo CPF. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
   action?: string;
   nome?: string;
   pdf_base64?: string;

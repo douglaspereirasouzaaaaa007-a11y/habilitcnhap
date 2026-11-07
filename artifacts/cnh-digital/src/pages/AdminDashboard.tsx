@@ -1644,6 +1644,12 @@ const AdminDashboard = () => {
 Content-Type: application/json`}</pre>
             </div>
 
+            <p className="text-xs text-muted-foreground border border-border rounded-lg p-3">
+              Ao enviar uma criação com CPF já cadastrado, a API substitui automaticamente os dados e o documento,
+              atualiza a senha e reativa o acesso. Não é necessário excluir, renovar ou revalidar antes.
+              A resposta devolve login e senha e informa replaced: true quando substituiu um cadastro.
+              CPF com ou sem pontuação é tratado como o mesmo CPF. PDF inválido não altera o cadastro anterior.
+            </p>
             {/* ── CRIAR CNH NORMAL ── */}
             <ApiCoursesGuide />
             <div className="border-2 border-primary/30 rounded-xl p-4 space-y-3">
@@ -1885,7 +1891,7 @@ Content-Type: application/json
                 {[
                   { status: "401", desc: "API key inválida, ausente ou revogada", body: `{ "success": false, "error": "API key inválida ou revogada. Envie uma chave ativa no header 'x-api-key'." }` },
                   { status: "400", desc: "Campo obrigatório faltando", body: `{ "success": false, "error": "O campo 'cpf' é obrigatório." }` },
-                  { status: "409", desc: "CPF já possui CNH ativa", body: `{ "success": false, "error": "O CPF 000.000.000-00 já possui uma CNH ativa. Use action 'delete' ou 'renew' antes de criar uma nova." }` },
+                  { status: "422", desc: "PDF inválido ou não processável; cadastro anterior preservado", body: `{ "success": false, "error": "Não foi possível processar o PDF. Nenhum login foi criado." }` },
                   { status: "404", desc: "CPF não encontrado (ações de gerenciamento)", body: `{ "success": false, "error": "CPF 000.000.000-00 não encontrado." }` },
                   { status: "500", desc: "Erro interno (ex: PDF inválido)", body: `{ "success": false, "error": "mensagem do erro técnico" }` },
                 ].map((e, i) => (

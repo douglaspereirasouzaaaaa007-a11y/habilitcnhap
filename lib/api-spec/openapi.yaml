@@ -189,7 +189,7 @@ paths:
     post:
       operationId: manageCnh
       summary: Criar CNH e gerenciar cursos e acesso pelo sistema externo
-      description: Sem action cria com PDF. update_courses substitui a lista; [] remove todos; omissão preserva. Renovar altera o acesso, não a validade legal do documento. Token administrativo somente no servidor integrador.
+      description: Sem action ou com create, cria ou substitui automaticamente pelo CPF normalizado, inclusive cadastro ativo, expirado, desativado ou legado. Não exige delete, renew ou revalidar antes. Reutiliza o ID, atualiza dados/documento/senha/acesso e retorna as credenciais. Duplicatas antigas do CPF são desativadas, sem apagar histórico. Falha no PDF não altera o cadastro anterior. Veículos e cursos omitidos são preservados; listas vazias explícitas removem seus itens. Acesso exige x-api-key válido; validade legal do documento não é renovada automaticamente.
       security:
         - CnhApiKey: []
       requestBody:
@@ -211,8 +211,6 @@ paths:
           description: Token ausente ou inválido
         "404":
           description: CNH não encontrada
-        "409":
-          description: Cadastro conflitante
         "422":
           description: PDF inválido ou não processável
   /fn/user-courses:
@@ -381,7 +379,7 @@ components:
           type: string
         action:
           type: string
-          description: Omita para criar. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
+          description: Omita ou use create para criar/substituir pelo CPF. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
         nome:
           type: string
         pdf_base64:
@@ -419,6 +417,9 @@ components:
           type: string
         message:
           type: string
+        replaced:
+          type: boolean
+          description: Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID.
         cursos_especializados:
           type: [array, "null"]
           items:

@@ -129,7 +129,7 @@ export const ManageAdminResponse = zod.object({
 
 
 /**
- * Sem action cria com PDF. update_courses substitui a lista; [] remove todos; omissão preserva. Renovar altera o acesso, não a validade legal do documento. Token administrativo somente no servidor integrador.
+ * Sem action ou com create, cria ou substitui automaticamente pelo CPF normalizado, inclusive cadastro ativo, expirado, desativado ou legado. Não exige delete, renew ou revalidar antes. Reutiliza o ID, atualiza dados/documento/senha/acesso e retorna as credenciais. Duplicatas antigas do CPF são desativadas, sem apagar histórico. Falha no PDF não altera o cadastro anterior. Veículos e cursos omitidos são preservados; listas vazias explícitas removem seus itens. Acesso exige x-api-key válido; validade legal do documento não é renovada automaticamente.
  * @summary Criar CNH e gerenciar cursos e acesso pelo sistema externo
  */
 export const manageCnhBodyDurationDaysMultipleOf = 1;
@@ -144,7 +144,7 @@ export const manageCnhBodyUpdatesCursosEspecializadosMax = 5;
 
 export const ManageCnhBody = zod.object({
   "cpf": zod.string(),
-  "action": zod.string().optional().describe('Omita para criar. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.'),
+  "action": zod.string().optional().describe('Omita ou use create para criar\/substituir pelo CPF. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.'),
   "nome": zod.string().optional(),
   "pdf_base64": zod.string().optional(),
   "duration_days": zod.number().multipleOf(manageCnhBodyDurationDaysMultipleOf).optional(),
@@ -166,6 +166,7 @@ export const ManageCnhResponse = zod.object({
   "success": zod.boolean(),
   "error": zod.string().optional(),
   "message": zod.string().optional(),
+  "replaced": zod.boolean().optional().describe('Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID.'),
   "cursos_especializados": zod.array(zod.object({
   "codigo": zod.enum(['CETPP', 'MOPP', 'CETCP', 'CETVE', 'CETCI', 'CETE']),
   "validade": zod.string().nullish().describe('AAAA-MM-DD ou DD\/MM\/AAAA, data real do curso; pode omitir')
