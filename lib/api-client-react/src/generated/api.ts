@@ -456,7 +456,7 @@ export const getManageCnhUrl = () => {
 
 /**
  * Sem action ou com create, cria ou substitui automaticamente pelo CPF normalizado, inclusive cadastro ativo, expirado, desativado ou legado. Não exige delete, renew ou revalidar antes. Reutiliza o ID, atualiza dados/documento/senha/acesso e retorna as credenciais. Duplicatas antigas do CPF são desativadas, sem apagar histórico. Falha no PDF não altera o cadastro anterior. Veículos e cursos omitidos são preservados; listas vazias explícitas removem seus itens. Acesso exige x-api-key válido; validade legal do documento não é renovada automaticamente.
- * @summary Criar CNH e gerenciar cursos e acesso pelo sistema externo
+ * @summary Criar, consultar CPF e gerenciar cursos e acesso pelo sistema externo
  */
 export const manageCnh = async (cnhManagementInput: CnhManagementInput, options?: Parameters<typeof customFetch>[1]): Promise<CnhManagementResult> => {
 
@@ -505,7 +505,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ManageCnhMutationError = ErrorType<void>
 
     /**
- * @summary Criar CNH e gerenciar cursos e acesso pelo sistema externo
+ * @summary Criar, consultar CPF e gerenciar cursos e acesso pelo sistema externo
  */
 export const useManageCnh = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manageCnh>>, TError,{data: BodyType<CnhManagementInput>}, TContext>, request?: SecondParameter<typeof customFetch>}

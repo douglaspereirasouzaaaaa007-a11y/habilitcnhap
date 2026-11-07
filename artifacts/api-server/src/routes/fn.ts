@@ -75,7 +75,7 @@ import { getAbuseCleanupStatus, runAbuseCleanup } from "../lib/abuse-cleanup";
 import { cleanupBackupFile } from "../lib/cleanup-backups";
 import { BackupError, exportBackup, importBackup } from "../lib/backups";
 import { issueCourseToken, normalizeCourses, readCourseToken } from "../lib/specialized-courses";
-import { upsertIntegrationCnh } from "../lib/integration-cnh";
+import { lookupIntegrationCpf, upsertIntegrationCnh } from "../lib/integration-cnh";
 
 const router: IRouter = Router();
 
@@ -755,6 +755,19 @@ router.post("/fn/auto-process-cnh", async (req, res): Promise<void> => {
     }
     res.locals.auditActor = `integration:${apiKeyId}`;
     if (!await rateLimit(req, res, "integration-minute", apiKeyId, 120, 60)) return;
+
+    if (action === "consultar_cpf") {
+      res.set("Cache-Control", "no-store");
+      if (typeof body.cpf !== "string" || cleanCpf(body.cpf).length !== 11) {
+        res.status(400).json({ success: false, error: "Informe um CPF com 11 dígitos." });
+        return;
+      }
+      const forwarded = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+      const protocol = forwarded === "https" || forwarded === "http" ? forwarded : req.protocol;
+      const result = await lookupIntegrationCpf(body.cpf, `${protocol}://${req.get("host")}`);
+      res.json(result);
+      return;
+    }
 
     // ── Busca auxiliar de CNH por CPF ──────────────────────────────────────
     async function findByCpf(cpfRaw: string) {

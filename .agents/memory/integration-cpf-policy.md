@@ -8,3 +8,9 @@ Na integração com o outro sistema, CPF já cadastrado deve ser substituído au
 **Why:** O usuário pediu “sempre deve substituir e nunca bloquear” e relatou conflitos mesmo quando não encontrava o CPF no painel.
 
 **How to apply:** Trate CPF com e sem pontuação como a mesma identidade e considere cadastros legados, expirados e desativados. Retorne as credenciais da gravação bem-sucedida. Preserve a identidade e o histórico em vez de apagar registros; duplicatas antigas não podem deixar outro login ativo para o mesmo CPF. Essa regra é da criação pela integração, não uma autorização para remover validação do PDF, autenticação ou controles de segurança.
+
+A consulta de CPF é informativa: encontrar um login não deve reintroduzir um bloqueio de criação/substituição no sistema integrador.
+
+**Why:** O usuário exige substituição automática mesmo quando o CPF já está cadastrado.
+
+**How to apply:** Documente a consulta separadamente da criação; ela não é uma etapa obrigatória nem uma autorização para exigir “revalidar”.

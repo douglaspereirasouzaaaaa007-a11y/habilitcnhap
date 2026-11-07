@@ -86,7 +86,7 @@ export type CnhManagementInputUpdates = {
 
 export interface CnhManagementInput {
   cpf: string;
-  /** Omita ou use create para criar/substituir pelo CPF. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
+  /** Omita ou use create para criar/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, created_at e expires_at do login. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete. */
   action?: string;
   nome?: string;
   pdf_base64?: string;
@@ -105,6 +105,39 @@ export interface CnhManagementResult {
   message?: string;
   /** Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID. */
   replaced?: boolean;
+  /** Em consultar_cpf, indica cadastro encontrado, mesmo expirado ou desativado. */
+  exists?: boolean;
+  user_id?: string;
+  login?: string;
+  cpf?: string;
+  /** @nullable */
+  nome?: string | null;
+  /**
+     * Imagem data URI ou URL HTTP(S) da foto armazenada. Null quando não existe foto utilizável; não substitui pela imagem da CNH.
+     * @nullable
+     */
+  foto_condutor?: string | null;
+  /** @nullable */
+  categoria?: string | null;
+  /**
+     * Data/hora original de criação em ISO 8601 UTC.
+     * @nullable
+     */
+  created_at?: string | null;
+  /**
+     * Vencimento do acesso/login em ISO 8601 UTC; null significa sem vencimento definido. Não é validade legal da CNH.
+     * @nullable
+     */
+  expires_at?: string | null;
+  is_active?: boolean;
+  status?: string;
+  /** Login encontrado, ativo, não desativado e não vencido. */
+  login_disponivel?: boolean;
+  /**
+     * Dias arredondados para cima até expires_at, mínimo zero; null sem vencimento.
+     * @nullable
+     */
+  dias_restantes?: number | null;
   /** @nullable */
   cursos_especializados?: SpecializedCourseInput[] | null;
   [key: string]: unknown;

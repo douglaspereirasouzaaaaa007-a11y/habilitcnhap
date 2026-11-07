@@ -188,7 +188,7 @@ paths:
   /fn/auto-process-cnh:
     post:
       operationId: manageCnh
-      summary: Criar CNH e gerenciar cursos e acesso pelo sistema externo
+      summary: Criar, consultar CPF e gerenciar cursos e acesso pelo sistema externo
       description: Sem action ou com create, cria ou substitui automaticamente pelo CPF normalizado, inclusive cadastro ativo, expirado, desativado ou legado. Não exige delete, renew ou revalidar antes. Reutiliza o ID, atualiza dados/documento/senha/acesso e retorna as credenciais. Duplicatas antigas do CPF são desativadas, sem apagar histórico. Falha no PDF não altera o cadastro anterior. Veículos e cursos omitidos são preservados; listas vazias explícitas removem seus itens. Acesso exige x-api-key válido; validade legal do documento não é renovada automaticamente.
       security:
         - CnhApiKey: []
@@ -200,7 +200,7 @@ paths:
               $ref: "#/components/schemas/CnhManagementInput"
       responses:
         "200":
-          description: Resultado da ação; sempre conferir success
+          description: Resultado da ação; conferir success. consultar_cpf retorna exists false quando não há login, sem criar nem alterar dados.
           content:
             application/json:
               schema:
@@ -379,7 +379,7 @@ components:
           type: string
         action:
           type: string
-          description: Omita ou use create para criar/substituir pelo CPF. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
+          description: Omita ou use create para criar/substituir pelo CPF. consultar_cpf faz consulta somente de leitura e retorna perfil, foto, created_at e expires_at do login. Ações incluem get_courses, update_courses, deactivate, activate, renew, status, update_user, update_password, reprocess_by_cpf e delete.
         nome:
           type: string
         pdf_base64:
@@ -420,6 +420,39 @@ components:
         replaced:
           type: boolean
           description: Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID.
+        exists:
+          type: boolean
+          description: Em consultar_cpf, indica cadastro encontrado, mesmo expirado ou desativado.
+        user_id:
+          type: string
+        login:
+          type: string
+        cpf:
+          type: string
+        nome:
+          type: [string, "null"]
+        foto_condutor:
+          type: [string, "null"]
+          description: Imagem data URI ou URL HTTP(S) da foto armazenada. Null quando não existe foto utilizável; não substitui pela imagem da CNH.
+        categoria:
+          type: [string, "null"]
+        created_at:
+          type: [string, "null"]
+          description: Data/hora original de criação em ISO 8601 UTC.
+        expires_at:
+          type: [string, "null"]
+          description: Vencimento do acesso/login em ISO 8601 UTC; null significa sem vencimento definido. Não é validade legal da CNH.
+        is_active:
+          type: boolean
+        status:
+          type: string
+        login_disponivel:
+          type: boolean
+          description: Login encontrado, ativo, não desativado e não vencido.
+        dias_restantes:
+          type: [number, "null"]
+          multipleOf: 1
+          description: Dias arredondados para cima até expires_at, mínimo zero; null sem vencimento.
         cursos_especializados:
           type: [array, "null"]
           items:

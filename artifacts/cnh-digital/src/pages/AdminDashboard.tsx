@@ -1794,6 +1794,11 @@ Content-Type: application/json
 
               {[
                 {
+                  emoji: "📋", label: "Consultar CPF, login, foto e validade do acesso",
+                  req: `{ "action": "consultar_cpf", "cpf": "00000000101" }`,
+                  res: `{\n  "success": true,\n  "exists": true,\n  "user_id": "uuid-do-cadastro",\n  "login": "000.000.001-01",\n  "nome": "NOME DO CONDUTOR",\n  "cpf": "000.000.001-01",\n  "foto_condutor": "data:image/jpeg;base64,...",\n  "categoria": "AB",\n  "created_at": "2026-11-01T12:00:00.000Z",\n  "expires_at": "2026-12-31T12:00:00.000Z",\n  "is_active": true,\n  "status": "active",\n  "login_disponivel": true,\n  "dias_restantes": 54\n}`,
+                },
+                {
                   emoji: "📚", label: "Consultar cursos cadastrados",
                   req: `{ "action": "get_courses", "cpf": "000.000.000-00" }`,
                   res: `{ "success": true, "cursos_especializados": [{"codigo":"CETPP","validade":"2029-07-29"}] }`,
@@ -1884,6 +1889,13 @@ Content-Type: application/json
               ))}
             </div>
 
+            <p className="text-xs text-muted-foreground border border-border rounded-lg p-3">
+              A consulta consultar_cpf não cria, substitui nem renova cadastros. CPF com ou sem pontuação é aceito.
+              Quando não encontrado, retorna HTTP 200 com success: true e exists: false.
+              Foto ausente retorna foto_condutor: null. expires_at é o vencimento do login, não da CNH;
+              null significa sem vencimento definido. As datas usam ISO 8601 UTC.
+              A consulta não retorna senha, hash, PDF ou recortes do documento. Guarde a API key somente no servidor integrador.
+            </p>
             {/* ── Erros comuns ── */}
             <div className="border border-red-500/20 rounded-xl p-4 space-y-2 bg-red-500/5">
               <h3 className="text-xs font-bold text-red-400">❌ Respostas de erro</h3>

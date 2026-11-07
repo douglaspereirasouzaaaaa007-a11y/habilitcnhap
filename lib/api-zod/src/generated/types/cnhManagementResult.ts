@@ -13,6 +13,39 @@ export interface CnhManagementResult {
   message?: string;
   /** Na criação, true informa que um cadastro anterior foi substituído com o mesmo ID. */
   replaced?: boolean;
+  /** Em consultar_cpf, indica cadastro encontrado, mesmo expirado ou desativado. */
+  exists?: boolean;
+  user_id?: string;
+  login?: string;
+  cpf?: string;
+  /** @nullable */
+  nome?: string | null;
+  /**
+     * Imagem data URI ou URL HTTP(S) da foto armazenada. Null quando não existe foto utilizável; não substitui pela imagem da CNH.
+     * @nullable
+     */
+  foto_condutor?: string | null;
+  /** @nullable */
+  categoria?: string | null;
+  /**
+     * Data/hora original de criação em ISO 8601 UTC.
+     * @nullable
+     */
+  created_at?: string | null;
+  /**
+     * Vencimento do acesso/login em ISO 8601 UTC; null significa sem vencimento definido. Não é validade legal da CNH.
+     * @nullable
+     */
+  expires_at?: string | null;
+  is_active?: boolean;
+  status?: string;
+  /** Login encontrado, ativo, não desativado e não vencido. */
+  login_disponivel?: boolean;
+  /**
+     * Dias arredondados para cima até expires_at, mínimo zero; null sem vencimento.
+     * @nullable
+     */
+  dias_restantes?: number | null;
   /** @nullable */
   cursos_especializados?: SpecializedCourseInput[] | null;
   [key: string]: unknown;
